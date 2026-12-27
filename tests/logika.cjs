@@ -17,6 +17,21 @@ T('zlecenia od pierwszego dnia do dziś', () => {
   j.begin = D.addDays(D.today(), -2);
   assert.equal(Plan.jobStats(p).perDay, 5);
 });
+T('średnia dzienna obejmuje przyszłe dni symulacji tylko dla zakończonych zleceń', () => {
+  const p = plan(), items = p.translations.items, today = D.today();
+  items[0].begin = D.addDays(today, -25);
+  items[0].end = D.addDays(today, -3);
+  const next = { ...items[0], id: 'next', begin: D.addDays(today, 1), end: D.addDays(today, 7), state: 'active' };
+  items.push(next);
+  assert.equal(Plan.jobStats(p).perDay, 15 / 26);
+  next.state = 'done';
+  assert.equal(Plan.jobStats(p).perDay, 30 / 33);
+  next.state = 'paid';
+  items.push({ ...next, id: 'overlap', end: D.addDays(today, 4) });
+  assert.equal(Plan.jobStats(p).perDay, 45 / 33);
+  items.splice(0, 1);
+  assert.equal(Plan.jobStats(p).perDay, 30 / 7);
+});
 T('średnia dzienna uwzględnia przerwy, weekendy i nakładające się zlecenia', () => {
   const p = plan(), items = p.translations.items, j = items[0];
   j.begin = j.end = D.addDays(D.today(), -9);

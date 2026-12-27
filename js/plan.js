@@ -189,8 +189,9 @@ window.Atlas = window.Atlas || {};
     const raw = l => l.reduce((a, j) => a + j.words * j.rate / 1000, 0); // bez zaokrąglania pozycji, do przeliczeń na złote
     const timed = fin.filter(j => D.isIso(j.begin) && D.isIso(j.end)), dn = timed.reduce((a, j) => a + D.diff(j.begin, j.end) + 1, 0);
     const today = D.today();
-    const first = it.map(j => j.begin).filter(d => D.isIso(d) && d <= today).sort()[0];
-    const calendarDays = first ? D.diff(first, today) + 1 : 0;
+    const last = fin.reduce((day, j) => D.isIso(j.end) && j.end > day ? j.end : day, today);
+    const first = it.map(j => j.begin).filter(d => D.isIso(d) && d <= last).sort()[0];
+    const calendarDays = first ? D.diff(first, last) + 1 : 0;
     const usd = sum(fin, jobUsd);
     const paid = fin.filter(j => j.state === 'paid'), due = fin.filter(j => j.state === 'done');
     return { count: fin.length, words: sum(fin, j => j.words), usd, perWeek: dn ? sum(timed, j => j.words) / dn * 7 : 0, perDay: calendarDays ? usd / calendarDays : null, paid: sum(paid, jobUsd), due: sum(due, jobUsd), dueClient: due.filter(j => j.client !== 'other'), dueClientUsd: sum(due.filter(j => j.client !== 'other'), jobUsd), rawUsd: raw(fin), dueRaw: raw(due.filter(j => j.client !== 'other')), jar: Math.round(p.jar.entries.filter(e => e.job).reduce((a, e) => a + e.amount, 0) * 100) / 100 };
