@@ -5,7 +5,7 @@ window.Atlas = window.Atlas || {};
   const EU = ['PRG', 'KRK', 'KTW', 'VIE', 'WAW', 'POZ', 'WRO', 'BER'];
   // Nazwa z tytułu rezerwacji → lotniska. Nowe miasto wystarczy dopisać tutaj.
   const AIRPORTS = {
-    'Warszawa': EU, 'Europa': EU, 'Kilimandżaro': ['JRO'], 'Chiny': ['SZX', 'CAN'], 'Kanton': ['CAN'], 'Shenzhen': ['SZX'], 'Hongkong': ['HKG'], 'Ułan Bator': ['UBN'],
+    'Warszawa': EU, 'Europa': EU, 'Kilimandżaro': ['JRO'], 'Tanzania': ['JRO', 'DAR'], 'Dar es Salaam': ['DAR'], 'Zanzibar': ['ZNZ'], 'Chiny': ['SZX', 'CAN'], 'Kanton': ['CAN'], 'Shenzhen': ['SZX'], 'Hongkong': ['HKG'], 'Ułan Bator': ['UBN'],
     'Tajlandia': ['BKK', 'DMK', 'HKT', 'KBV'], 'Bangkok': ['BKK', 'DMK'], 'Singapur': ['SIN'], 'Sydney': ['SYD'], 'Cairns': ['CNS'], 'Brisbane': ['BNE'],
     'Port Vila': ['VLI'], 'Port Vila i Tanna': ['VLI'], 'Tanna': ['TAH'], 'Auckland': ['AKL'], 'Queenstown': ['ZQN'], 'Christchurch': ['CHC'],
     'Koh Samui': ['USM'], 'Phuket': ['HKT'], 'Krabi': ['KBV'], 'Chiang Mai': ['CNX'], 'Surat Thani': ['URT'], 'Bali': ['DPS'], 'Kuala Lumpur': ['KUL'], 'Tajpej': ['TPE'], 'Melbourne': ['MEL'], 'Wellington': ['WLG'],
@@ -13,7 +13,7 @@ window.Atlas = window.Atlas || {};
     'Rio de Janeiro': ['GIG'], 'Rio': ['GIG'], 'Manaus': ['MAO'], 'Tokio': ['HND', 'NRT'], 'Pekin': ['PEK', 'PKX'], 'Szanghaj': ['PVG', 'SHA']
   };
   // Kraj lotniska: loty krajowe kupuje się później niż międzynarodowe.
-  const COUNTRY = {}; Object.entries({ PL: 'WAW KRK KTW POZ WRO', CN: 'SZX CAN PEK PKX PVG SHA', TH: 'BKK DMK HKT KBV USM CNX URT', AU: 'SYD CNS BNE MEL', VU: 'VLI TAH', NZ: 'AKL ZQN CHC WLG', CL: 'SCL IPC CJC', AR: 'EZE AEP IGR', BR: 'IGU GIG MAO', JP: 'HND NRT' }).forEach(([c, l]) => l.split(' ').forEach(x => { COUNTRY[x] = c; }));
+  const COUNTRY = {}; Object.entries({ TZ: 'JRO DAR ZNZ', PL: 'WAW KRK KTW POZ WRO', CN: 'SZX CAN PEK PKX PVG SHA', TH: 'BKK DMK HKT KBV USM CNX URT', AU: 'SYD CNS BNE MEL', VU: 'VLI TAH', NZ: 'AKL ZQN CHC WLG', CL: 'SCL IPC CJC', AR: 'EZE AEP IGR', BR: 'IGU GIG MAO', JP: 'HND NRT' }).forEach(([c, l]) => l.split(' ').forEach(x => { COUNTRY[x] = c; }));
   const FEW = ['IPC', 'USM', 'TAH']; // lata tam jedna lub dwie linie, więc promocji prawie nie ma
   const isEU = l => l.length === EU.length && l.every((c, i) => c === EU[i]);
   const IATA = /^[A-Z]{3}$/;
