@@ -113,6 +113,25 @@ window.Atlas = window.Atlas || {};
     return out;
   }
 
+  // --- Bagaż nadany (1 sztuka) ---
+  // Źródła podają najtańszą taryfę, zwykle bez walizki. Dopłaty w zł: [loty krajowe, międzynarodowe, dalekie od 7 h w powietrzu]. 0 = walizka w cenie.
+  // To szacunki z cenników i Lotów Google z 27.12.2026. Dokładną kwotę właściciel wpisuje w „Lotniska i limit” (fares[].bags).
+  const BAG = { TK: [0, 0, 0], ET: [0, 0, 0], CZ: [0, 0, 0], OM: [0, 0, 0], PG: [0, 0, 0], CA: [0, 0, 0], CX: [0, 0, 0], SQ: [0, 0, 0], QF: [0, 0, 0], KQ: [0, 0, 0], KE: [0, 0, 0], TC: [0, 0, 0],
+    JQ: [110, 190, 300], TR: [110, 110, 190], '9C': [100, 200, 300], VA: [100, 85, 200], FJ: [100, 250, 400], LA: [125, 200, 420], H2: [125, 210, 300], JA: [100, 170, 300], AR: [110, 165, 400], G3: [90, 130, 300], AD: [100, 150, 300], TP: [130, 130, 300] };
+  const NAMES = [[/turkish/i, 'TK'], [/ethiopian/i, 'ET'], [/china southern/i, 'CZ'], [/miat/i, 'OM'], [/bangkok airways/i, 'PG'], [/air china/i, 'CA'], [/cathay/i, 'CX'], [/singapore airlines/i, 'SQ'], [/qantas/i, 'QF'], [/kenya/i, 'KQ'], [/korean air/i, 'KE'], [/air tanzania/i, 'TC'], [/jetstar/i, 'JQ'], [/scoot/i, 'TR'], [/spring/i, '9C'], [/virgin aus/i, 'VA'], [/fiji/i, 'FJ'], [/latam/i, 'LA'], [/sky airline/i, 'H2'], [/jetsmart/i, 'JA'], [/aerol[ií]neas/i, 'AR'], [/\bgol\b/i, 'G3'], [/azul/i, 'AD'], [/\btap\b/i, 'TP']];
+  function carriers(o) {
+    const l = (o.segs || '').split('|').filter(Boolean).map(s => s.split(' ')[3].slice(0, 2)); if (l.length) return [...new Set(l)];
+    const n = [o.airline, o.numbers, o.note].filter(Boolean).join(' · '), m = NAMES.filter(x => x[0].test(n)).map(x => x[1]); return m.length ? m : [...new Set([...n.matchAll(/\b([A-Z][A-Z0-9]|\d[A-Z])\d{1,4}\b/g)].map(x => x[1]))];
+  }
+  // Ile dopłacić za jedną walizkę. Kilka linii: liczy się droższa. Powrót: dwa razy.
+  function bagFee(o, own) {
+    const l = carriers(o), ca = COUNTRY[o.from], z = ca && ca === COUNTRY[o.to] ? 0 : (o.minutes || 0) - (o.layover || 0) >= 420 ? 2 : 1, k = l.find(c => own && own[c] !== undefined);
+    if (k) return { fee: +own[k] || 0, code: k, sure: true };
+    const one = Math.max(...(l.length ? l : ['']).map(c => (BAG[c] || [110, 200, 350])[z])); return { fee: one * (o.back ? 2 : 1), code: l[0] || '', sure: one === 0 };
+  }
+  // Cena z walizką. Oryginał zostaje w `base`. Ceny wpisane ręcznie traktuję jako już z bagażem.
+  function full(o, c) { if (o.base !== undefined || o.auto === false || (!o.auto && !o.airline)) return o; const b = bagFee(o, c && c.bags); return { ...o, base: o.price, price: o.price + b.fee, bag: b }; }
+
   // --- Wybór oferty ---
   const MAX_MIN = 30 * 60;
   const STEPS = [[180, 300], [360, 500], [600, 1000], [900, 1500], [1080, 2000]]; // przesiadka do X min → wymagana oszczędność w zł
@@ -123,12 +142,12 @@ window.Atlas = window.Atlas || {};
     const st = STEPS.find(x => (o.layover || 0) <= x[0]); if (!st) return null;
     return o.stops === 2 ? Math.max(1500, st[1]) : st[1];
   }
-  function pick(offers, direct) {
-    const priced = offers.filter(o => o.price > 0);
+  function pick(offers, direct, c) {
+    const cost = o => full(o, c).price, priced = offers.filter(o => o.price > 0);
     const ok = priced.map(o => ({ o, w: penalty(o) })).filter(x => x.w !== null && (!direct || x.o.stops === 0));
     const comfy = ok.some(x => (x.o.layover || 0) <= 360);
     const pool = ok.filter(x => (x.o.layover || 0) <= 360 || (comfy && ok.length));
-    pool.sort((a, b) => (a.o.price + a.w) - (b.o.price + b.w) || a.o.minutes - b.o.minutes);
+    pool.sort((a, b) => (cost(a.o) + a.w) - (cost(b.o) + b.w) || a.o.minutes - b.o.minutes);
     const cheapest = priced.slice().sort((a, b) => a.price - b.price)[0] || null;
     return { best: pool.length ? pool[0].o : null, cheapest };
   }
@@ -143,7 +162,7 @@ window.Atlas = window.Atlas || {};
     if (!q) return false; if (cfg.limit > 0) return q.price <= cfg.limit;
     const hist = (cfg.quotes || []).filter(x => x !== q && (x.stops ?? 0) === (q.stops ?? 0)).slice(0, 60);
     if (new Set(hist.map(x => x.date)).size >= 7) return q.price <= median(hist.map(x => x.price)) * 0.75;
-    return q.typicalLow > 0 && q.price < q.typicalLow;
+    return q.typicalLow > 0 && (q.base ?? q.price) < q.typicalLow; // Google podaje typowe ceny bez bagażu
   }
   // Historia pozostaje kompletna, ale tylko zgodne bilety mogą służyć do porównań.
   function matches(r, q) {
@@ -155,13 +174,13 @@ window.Atlas = window.Atlas || {};
   const exactDate = (r, q) => q.flight === r.date && (q.back || '') === (r.back || '');
   // Status trasy mówi, DLACZEGO nie ma ceny.
   function status(r) {
-    const c = r.cfg, scan = c.scan && (!c.scan.scope || c.scan.scope === r.scope) ? c.scan : null, quotes = (c.quotes || []).slice().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+    const c = r.cfg, scan = c.scan && (!c.scan.scope || c.scan.scope === r.scope) ? c.scan : null, quotes = (c.quotes || []).map(q => full(q, c)).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
     const modeChanged = quotes.length && !!quotes[0].back !== !!r.back;
     const relevant = modeChanged ? [] : quotes.filter(q => matches(r, q));
     const current = relevant.filter(q => exactDate(r, q));
     // Po przesunięciu etapu oferta z nowego dnia może być tylko w wynikach skanu.
-    const options = (c.offers || []).filter(o => exactDate(r, o) && matches(r, o));
-    const saved = pick(options, c.direct).best;
+    const options = (c.offers || []).filter(o => exactDate(r, o) && matches(r, o)).map(o => full(o, c));
+    const saved = pick(options, c.direct, c).best;
     if (saved && (!current.length || saved.seen > current[0].date)) {
       current.unshift({ ...saved, date: saved.seen, auto: true, note: [saved.airline, saved.numbers].filter(Boolean).join(' · ') });
     }
@@ -180,7 +199,7 @@ window.Atlas = window.Atlas || {};
   // A od 1000 zł, B od 500 zł, C poniżej. `prio` to wybór właściciela, `est` to orientacyjna kwota do czasu pierwszego odczytu.
   function tier(r) {
     if (r.booking && A.Plan.confirmed(r.booking)) return 'K'; if (['A', 'B', 'C'].includes(r.cfg.prio)) return r.cfg.prio;
-    const x = r.last ? r.last.price : +r.cfg.est || 0; return !x ? '' : x >= 1000 ? 'A' : x >= 500 ? 'B' : 'C';
+    const x = r.last ? r.last.base ?? r.last.price : +r.cfg.est || 0; return !x ? '' : x >= 1000 ? 'A' : x >= 500 ? 'B' : 'C';
   }
   // Kiedy kupić. Okna z danych Google Flights (5 lat, loty z USA, październik 2026): międzynarodowe 133–50 dni przed wylotem, krajowe 57–22.
   // Średnia nie jest prognozą dla jednej trasy, więc tekst w aplikacji mówi „zwykle”.
@@ -208,7 +227,7 @@ window.Atlas = window.Atlas || {};
   // Lepszy lot do 2 dni obok: nie więcej przesiadek niż teraz i zysk od 150 zł, także po doliczeniu uciążliwości przesiadki.
   function better(r) {
     if (r.state !== 'price' || r.approx || tier(r) === 'K') return null; const base = r.last, w = o => { const x = penalty(o); return x === null ? Infinity : o.price + x; }, now = penalty({ ...base, stops: base.stops ?? 0 });
-    const l = (Array.isArray(r.cfg.offers) ? r.cfg.offers : []).filter(o => matches(r, o) && !exactDate(r, o) && Math.abs(D.diff(r.date, o.flight)) <= 2 && D.diff(o.seen, D.today()) <= 14 && o.stops <= (base.stops ?? 0));
+    const l = (Array.isArray(r.cfg.offers) ? r.cfg.offers : []).filter(o => matches(r, o) && !exactDate(r, o) && Math.abs(D.diff(r.date, o.flight)) <= 2 && D.diff(o.seen, D.today()) <= 14 && o.stops <= (base.stops ?? 0)).map(o => full(o, r.cfg));
     const best = l.sort((a, b) => w(a) - w(b))[0]; if (!best || now === null || w(best) > base.price + now - 150) return null;
     return { ...best, diff: Math.round(best.price - base.price), fewer: best.stops < (base.stops ?? 0) };
   }
@@ -217,7 +236,7 @@ window.Atlas = window.Atlas || {};
   const alertUrl = r => googleUrl(r.last && r.last.from || r.pair[0], r.last && r.last.to || r.pair[1], r.date, r.back); // te same lotniska, co w ostatniej cenie
   // Oferty z ostatniego skanu, pogrupowane po dniach.
   function offers(r) {
-    const l = (Array.isArray(r.cfg.offers) ? r.cfg.offers : []).filter(o => matches(r, o) && o.price > 0), min = Math.min(...l.map(o => o.price)), days = new Map();
+    const l = (Array.isArray(r.cfg.offers) ? r.cfg.offers : []).filter(o => matches(r, o) && o.price > 0).map(o => full(o, r.cfg)), min = Math.min(...l.map(o => o.price)), days = new Map();
     l.slice().sort((a, b) => a.flight < b.flight ? -1 : a.flight > b.flight ? 1 : a.price - b.price).forEach(o => { if (!days.has(o.flight)) days.set(o.flight, []); days.get(o.flight).push({ ...o, extra: Math.round(o.price - min), age: D.diff(o.seen, D.today()) }); });
     return [...days].map(([date, list]) => ({ date, list }));
   }
@@ -239,7 +258,7 @@ window.Atlas = window.Atlas || {};
   function keepOffers(f, r, mine, day) {
     const fine = mine.filter(o => o.price > 0 && !o.selfTransfer && !o.changeAirport && o.stops <= 2 && o.minutes < MAX_MIN && (!f.direct || o.stops === 0)), fresh = [], seen = new Set();
     [...new Set(fine.map(o => o.date))].forEach(d => {
-      const l = fine.filter(o => o.date === d), w = o => o.price + (penalty(o) ?? 3000), top = l.slice().sort((a, b) => w(a) - w(b)).slice(0, 3);
+      const l = fine.filter(o => o.date === d), w = o => full(o, f).price + (penalty(o) ?? 3000), top = l.slice().sort((a, b) => w(a) - w(b)).slice(0, 3);
       l.filter(o => !top.includes(o)).sort((a, b) => a.price - b.price).slice(0, 2).concat(top).forEach(o => {
         const id = [d, ...(o.back ? [o.back] : []), o.from, o.to, o.numbers || o.depart || o.price].join(' '); if (seen.has(id)) return; seen.add(id);
         fresh.push({ id, price: o.price, flight: d, from: o.from, to: o.to, stops: o.stops, minutes: o.minutes, layover: o.layover, via: o.via, depart: o.depart, arrive: o.arrive, ...(o.back ? { back: o.back, backDepart: o.backDepart, backArrive: o.backArrive } : {}), airline: o.airline, numbers: o.numbers, segs: o.segs || '', url: o.url || '', source: o.source || '', seen: day });
@@ -259,8 +278,8 @@ window.Atlas = window.Atlas || {};
       const mine = res.offers.filter(o => hit(o) && fits(r, o) && r.from.includes(o.from) && r.to.includes(o.to));
       const notes = res.problems.filter(x => (!x.date || hit(x)) && x.origin.some(c => r.from.includes(c)) && x.destination.some(c => r.to.includes(c)));
       if (!ids && !mine.length && !notes.length) return;
-      const f = cfgOf(p, r), selection = pick(mine, f.direct), had = f.quotes.length > 0;
-      const best = pick(mine.filter(o => o.date === r.date), f.direct).best || selection.best;
+      const f = cfgOf(p, r), selection = pick(mine, f.direct, f), had = f.quotes.length > 0;
+      const best = pick(mine.filter(o => o.date === r.date), f.direct, f).best || selection.best;
       const cheapest = selection.cheapest;
       keepOffers(f, r, mine, day);
       if (best) {
@@ -279,5 +298,5 @@ window.Atlas = window.Atlas || {};
   // „Bangkok” albo „BKK” → { name, codes }
   const plain = s => s.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
   function place(s) { const k = Object.keys(AIRPORTS).find(x => plain(x) === plain(s)); if (k) return { name: k, codes: AIRPORTS[k], known: true }; const c = s.trim().toUpperCase(); return IATA.test(c) ? { name: c, codes: [c], known: false } : null; }
-  A.Fares = { AIRPORTS, EU, TIERS, tier, advice, trend, alertOff, alertUrl, isTop, better, offers, returns, links, flightUrl, place, routes, label, googleUrl, pick, penalty, isGood, status, cfgOf, searches, applyScan, median };
+  A.Fares = { AIRPORTS, EU, TIERS, tier, advice, trend, alertOff, alertUrl, isTop, better, bagFee, full, offers, returns, links, flightUrl, place, routes, label, googleUrl, pick, penalty, isGood, status, cfgOf, searches, applyScan, median };
 })(window.Atlas);
