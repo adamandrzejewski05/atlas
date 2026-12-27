@@ -35,6 +35,11 @@ T('powiadomienie idzie za datą z planu', () => {
   p.start = D.addDays(p.start, 1); Plan.reschedule(p); assert(Fares.alertOff(r())); const t = Buffer.from(new URL(Fares.alertUrl(r())).searchParams.get('tfs'), 'base64url').toString('latin1'); assert(t.includes(r().date) && r().date !== k);
   p.bookings[0].status = 'Opłacone'; assert(!Fares.alertOff(r())); p.bookings[0].status = 'W planie'; p.fares[0].mark = ''; assert(!Fares.alertOff(r()));
 });
+T('lepszy dzień obok: do 2 dni, bez dokładania przesiadek', () => {
+  const p = plan(), d0 = p.bookings[0].date, o = (n, price, stops, x) => ({ id: 'o' + n + price, price, flight: D.addDays(d0, n), from: 'HKG', to: 'SIN', stops, minutes: 300, layover: stops ? 120 : 0, seen: D.today(), ...x }), set = l => { p.fares = [{ id: 'l1', title: '', from: '', to: '', limit: 0, quotes: [{ id: 'q', price: 1000, date: D.today(), flight: d0, stops: 0, layover: 0, minutes: 300 }], offers: l }]; return Fares.routes(p)[0]; };
+  assert.equal(Fares.better(set([o(1, 800, 0)])).diff, -200); assert.equal(Fares.better(set([o(1, 900, 0)])), null); assert.equal(Fares.better(set([o(1, 400, 1)])), null); assert.equal(Fares.better(set([o(1, 500, 0, { changeAirport: true })])), null); assert.equal(Fares.better(set([o(1, 500, 0, { seen: D.addDays(D.today(), -20) })])), null);
+  const r = set([]); r.min = D.addDays(d0, -4); r.max = D.addDays(d0, 4); assert.equal(Fares.searches([r], 'two').length, 5); assert.equal(Fares.searches([r], 'near').length, 3); r.last.stops = 1; r.last.layover = 120; r.cfg.offers = [o(2, 1100, 0)]; const b = Fares.better(r); assert(b.fewer && b.diff === 100);
+});
 T('lot w obie strony: jeden wiersz, własne ceny, powrót po usunięciu', () => {
   const p = plan(); p.bookings.push({ id: 'l3', day: 'sg2', date: '2030-03-07', cat: 'Lot', title: 'Singapur – Hongkong', status: 'W planie', price: '' }); assert.equal(Fares.routes(p).length, 2); assert.deepEqual(Fares.returns(p, Fares.routes(p)[0]).map(x => x.id), ['l3']);
   p.fares = [{ id: 'l1', title: '', from: '', to: '', limit: 0, rt: 'l3', quotes: [{ id: 'a', price: 500, date: '2029-12-01', flight: '2030-03-05' }] }]; let r = Fares.routes(p); const g = r[0].back; assert.equal(r.length, 1); assert.equal(r[0].state, 'stale'); assert.equal(Fares.searches(r, 'plan')[0].back, g);

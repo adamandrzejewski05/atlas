@@ -117,6 +117,7 @@ ${alertBox(rs)}${fareList(rs, got)}</div>`;
   }
   const hours = o => { if (!o || !/T\d\d:\d\d/.test(o.depart || '')) return ''; const a = o.depart.slice(11, 16), z = /T\d\d:\d\d/.test(o.arrive || '') ? o.arrive.slice(11, 16) : '', n = z ? D.diff(o.depart.slice(0, 10), o.arrive.slice(0, 10)) : 0; return a + (z ? '–' + z : '') + (n > 0 ? ` (+${n})` : n < 0 ? ` (−${-n})` : ''); };
   const ago = n => n <= 0 ? 'dziś' : n === 1 ? 'wczoraj' : n + ' dni temu';
+  const betterText = b => `${b.back ? D.range(b.flight, b.back) : D.short(b.flight)} · ${stops(b.stops)} · ${b.diff < 0 ? F.zl(-b.diff) + ' taniej' : b.diff > 0 ? '+' + F.zl(b.diff) : 'ta sama cena'}`;
   function fareRow(r) {
     const a = A.Fares.advice(r), l = r.last, p = r.state === 'price', h = p && hours(l);
     const when = r.back ? D.range(r.date, r.back) : D.dow(r.date);
@@ -124,7 +125,7 @@ ${alertBox(rs)}${fareList(rs, got)}</div>`;
       r.approx ? (l.flight ? 'cena z ' + (l.back ? D.range(l.flight, l.back) : D.short(l.flight)) : 'brak daty oferty')
         : p && l.auto ? [h, l.stops !== undefined ? stops(l.stops) : ''].filter(Boolean).join(' · ') : A.Fares.label(r),
       r.proposal ? 'propozycja' : ''].filter(Boolean).join(' · ');
-    return `<button class="li fare" data-a="route:${esc(r.id)}"><span class="chip">${icon('plane')}</span><span class="t"><strong>${esc(r.title)}${r.cfg.mark ? `<span class="bell${A.Fares.alertOff(r) ? ' off' : ''}" title="${A.Fares.alertOff(r) ? 'Powiadomienie pilnuje starej daty' : 'Powiadomienia e-mail włączone'}">${icon('bell')}</span>` : ''}</strong><small>${line}</small></span><span class="tag">${r.good ? '<span class="st g">Okazja</span>' : a ? `<span class="st ${a.cls}">${a.label}</span>` : ''}</span><span class="pr">${p ? (r.approx ? 'ok. ' : '') + r.text : r.state === 'none' && r.manual ? 'Wpisz cenę' : r.state === 'none' ? `<span class="mut">${r.text}</span>` : `<span class="st ${F_CLS[r.state]}">${r.text}</span>`}</span>${icon('chevron-right')}</button>`;
+    return `<button class="li fare" data-a="route:${esc(r.id)}"><span class="chip">${icon('plane')}</span><span class="t"><strong>${esc(r.title)}${r.cfg.mark ? `<span class="bell${A.Fares.alertOff(r) ? ' off' : ''}" title="${A.Fares.alertOff(r) ? 'Powiadomienie pilnuje starej daty' : 'Powiadomienia e-mail włączone'}">${icon('bell')}</span>` : ''}</strong><small>${line}</small>${A.Fares.better(r) ? `<small class="betr">Lepiej ${betterText(A.Fares.better(r))}</small>` : ''}</span><span class="tag">${r.good ? '<span class="st g">Okazja</span>' : a ? `<span class="st ${a.cls}">${a.label}</span>` : ''}</span><span class="pr">${p ? (r.approx ? 'ok. ' : '') + r.text : r.state === 'none' && r.manual ? 'Wpisz cenę' : r.state === 'none' ? `<span class="mut">${r.text}</span>` : `<span class="st ${F_CLS[r.state]}">${r.text}</span>`}</span>${icon('chevron-right')}</button>`;
   }
   function fareList(rs, got) {
     const val = r => r.last ? r.last.price : +r.cfg.est || 0;
@@ -135,5 +136,5 @@ ${alertBox(rs)}${fareList(rs, got)}</div>`;
     }).join('') || '<p class="empty">Dodaj pierwszy lot, np. Bangkok – Singapur.</p>'}</section>`;
   }
   const welcome = () => `<div class="welcome">${LOGO.replace('<svg', '<svg class="lg"')}<h1>Atlas</h1><p class="mut">Plan podróży, skarbonka i ceny lotów w jednym miejscu. </p><div class="stack">${btn('import', 'upload', 'Wczytaj kopię planu', 'pri full')}${btn('sync', 'refresh-cw', 'Połącz z GitHubem', 'full')}${btn('demo', 'sparkles', 'Zacznij od przykładu', 'full')}</div><p class="hint" style="margin-top:20px">Kopia to plik JSON pobrany z Atlasa. Jeśli masz już plan na innym urządzeniu, wybierz „Połącz z GitHubem”.</p></div>`;
-  A.V = { syncBar, syncStatus, shell, welcome, bookingList, jobList, bookingRow, dayRow, flagOf, bg, btn, link, row, stops, hours, ago, hm, jobTitle, jobDates, opts, IMGS, CODES, LOGO, CAT_IC };
+  A.V = { syncBar, syncStatus, shell, welcome, bookingList, jobList, bookingRow, dayRow, flagOf, bg, btn, link, row, stops, hours, ago, hm, betterText, jobTitle, jobDates, opts, IMGS, CODES, LOGO, CAT_IC };
 })(window.Atlas);

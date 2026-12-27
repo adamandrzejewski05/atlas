@@ -203,6 +203,15 @@ window.Atlas = window.Atlas || {};
     if (r.state !== 'price' || r.approx) return null; const l = r.current.filter(q => (q.stops ?? 0) === (r.last.stops ?? 0) && D.diff(q.date, D.today()) <= 60), a = l[l.length - 1], n = a ? D.diff(a.date, r.last.date) : 0;
     return n >= 7 ? { days: n, pct: Math.round((r.last.price / a.price - 1) * 100) } : null;
   }
+  // Najważniejsze trasy: drogie albo z powiadomieniem. To domyślny zakres skanu.
+  const isTop = r => !r.unknown && !r.manual && tier(r) !== 'K' && (tier(r) === 'A' || !!r.cfg.mark);
+  // Lepszy lot do 2 dni obok: nie więcej przesiadek niż teraz i zysk od 150 zł, także po doliczeniu uciążliwości przesiadki.
+  function better(r) {
+    if (r.state !== 'price' || r.approx || tier(r) === 'K') return null; const base = r.last, w = o => { const x = penalty(o); return x === null ? Infinity : o.price + x; }, now = penalty({ ...base, stops: base.stops ?? 0 });
+    const l = (Array.isArray(r.cfg.offers) ? r.cfg.offers : []).filter(o => matches(r, o) && !exactDate(r, o) && Math.abs(D.diff(r.date, o.flight)) <= 2 && D.diff(o.seen, D.today()) <= 14 && o.stops <= (base.stops ?? 0));
+    const best = l.sort((a, b) => w(a) - w(b))[0]; if (!best || now === null || w(best) > base.price + now - 150) return null;
+    return { ...best, diff: Math.round(best.price - base.price), fewer: best.stops < (base.stops ?? 0) };
+  }
   // Powiadomienie Google pilnuje jednej daty i nie wie o zmianach w planie. Stąd lista tych, które trzeba przestawić.
   const alertOff = r => !!(r.cfg.mark && r.cfg.markFor && r.cfg.markFor !== r.key && !r.unknown && !r.manual && tier(r) !== 'K');
   const alertUrl = r => googleUrl(r.last && r.last.from || r.pair[0], r.last && r.last.to || r.pair[1], r.date, r.back); // te same lotniska, co w ostatniej cenie
@@ -216,12 +225,12 @@ window.Atlas = window.Atlas || {};
 
   // --- Skan ---
   const chunk = (l, n) => l.length <= n ? [l] : [l.slice(0, n), ...chunk(l.slice(n), n)];
-  // dates: 'plan' | 'near' (±1) | 'all'
+  // dates: 'plan' | 'near' (±1) | 'two' (±2) | 'all'
   function searches(list, dates) {
     const out = [];
     list.filter(r => !r.unknown && !r.manual).forEach(r => {
       let ds = [r.date];
-      if (dates !== 'plan') { ds = []; for (let d = r.min; d <= r.max; d = D.addDays(d, 1)) if (dates === 'all' || Math.abs(D.diff(r.date, d)) <= 1) ds.push(d); }
+      if (dates !== 'plan') { ds = []; for (let d = r.min; d <= r.max; d = D.addDays(d, 1)) if (dates === 'all' || Math.abs(D.diff(r.date, d)) <= (dates === 'two' ? 2 : 1)) ds.push(d); }
       ds.filter(d => d >= D.today()).forEach(date => chunk(r.from, 4).forEach(f => chunk(r.to, 4).forEach(t => out.push({ route: r.id, scope: r.scope, origin: f.join(','), destination: t.join(','), date, ...(r.back ? { back: D.addDays(date, r.gap) } : {}) }))));
     });
     return out;
@@ -270,5 +279,5 @@ window.Atlas = window.Atlas || {};
   // „Bangkok” albo „BKK” → { name, codes }
   const plain = s => s.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
   function place(s) { const k = Object.keys(AIRPORTS).find(x => plain(x) === plain(s)); if (k) return { name: k, codes: AIRPORTS[k], known: true }; const c = s.trim().toUpperCase(); return IATA.test(c) ? { name: c, codes: [c], known: false } : null; }
-  A.Fares = { AIRPORTS, EU, TIERS, tier, advice, trend, alertOff, alertUrl, offers, returns, links, flightUrl, place, routes, label, googleUrl, pick, penalty, isGood, status, cfgOf, searches, applyScan, median };
+  A.Fares = { AIRPORTS, EU, TIERS, tier, advice, trend, alertOff, alertUrl, isTop, better, offers, returns, links, flightUrl, place, routes, label, googleUrl, pick, penalty, isGood, status, cfgOf, searches, applyScan, median };
 })(window.Atlas);
