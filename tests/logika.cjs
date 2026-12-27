@@ -182,4 +182,16 @@ async function integration() {
     n++; console.log('ok  nieudane i nierozliczone skany nie przekraczają limitu');
   } finally { global.fetch = fetchBefore; }
 }
+// Wybrana godzina wylotu: tańszy lot o złej porze nie wypiera wybranego, także po nowym skanie.
+{
+  const { Fares, Plan } = window.Atlas, p = Store.demo(); p.start = '2027-07-01';
+  const day = Plan.days(p)[3]; p.bookings = [{ id: 'g', day: day.id, date: day.date, cat: 'Lot', title: 'Sydney – Cairns', status: 'Do sprawdzenia', price: '', note: '' }];
+  const o = (h, price, no) => ({ price, date: day.date, from: 'SYD', to: 'CNS', stops: 0, minutes: 190, layover: 0, via: '', airline: 'Jetstar', numbers: no, depart: `${day.date}T${h}:00`, arrive: `${day.date}T${h}:00`, segs: '', url: '', source: 'test' });
+  const scan = (run, l) => Fares.applyScan(p, Fares.routes(p), null, { at: '2026-12-27T10:00:00Z', run, offers: l, problems: [] }, 'test'), now = () => Fares.routes(p)[0].last.depart.slice(11, 16);
+  scan('1', [o('19:15', 300, 'JQ1'), o('06:10', 340, 'JQ2')]); assert.equal(now(), '19:15');
+  p.fares[0].at = '06:00'; assert.equal(now(), '06:10');
+  scan('2', [o('19:15', 200, 'JQ1'), o('18:00', 210, 'JQ3'), o('17:00', 220, 'JQ4'), o('16:00', 230, 'JQ5'), o('15:00', 240, 'JQ6'), o('06:20', 400, 'JQ2')]); assert.equal(now(), '06:20');
+  p.fares[0].at = '03:00'; assert.equal(now(), '19:15'); // brak lotu o tej porze: najlepszy z pozostałych
+  n++; console.log('ok  wybrana godzina wylotu');
+}
 integration().then(() => console.log(n + ' testów zaliczonych')).catch(e => { console.error(e); process.exitCode = 1; });

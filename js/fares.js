@@ -142,9 +142,13 @@ window.Atlas = window.Atlas || {};
     const st = STEPS.find(x => (o.layover || 0) <= x[0]); if (!st) return null;
     return o.stops === 2 ? Math.max(1500, st[1]) : st[1];
   }
+  // Wybrana godzina wylotu (`fares[].at`, np. „09:30”). Rozkłady lekko się przesuwają, więc pasuje lot do godziny obok.
+  const mins = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  const atTime = (o, c) => !(c && c.at) || (/T\d\d:\d\d/.test(o.depart || '') && Math.abs(mins(o.depart.slice(11, 16)) - mins(c.at)) <= 60);
   function pick(offers, direct, c) {
     const cost = o => full(o, c).price, priced = offers.filter(o => o.price > 0);
-    const ok = priced.map(o => ({ o, w: penalty(o) })).filter(x => x.w !== null && (!direct || x.o.stops === 0));
+    let ok = priced.map(o => ({ o, w: penalty(o) })).filter(x => x.w !== null && (!direct || x.o.stops === 0));
+    if (ok.some(x => atTime(x.o, c))) ok = ok.filter(x => atTime(x.o, c)); // gdy lotu o tej godzinie nie ma, liczy się najlepszy z pozostałych
     const comfy = ok.some(x => (x.o.layover || 0) <= 360);
     const pool = ok.filter(x => (x.o.layover || 0) <= 360 || (comfy && ok.length));
     pool.sort((a, b) => (cost(a.o) + a.w) - (cost(b.o) + b.w) || a.o.minutes - b.o.minutes);
@@ -177,11 +181,12 @@ window.Atlas = window.Atlas || {};
     const c = r.cfg, scan = c.scan && (!c.scan.scope || c.scan.scope === r.scope) ? c.scan : null, quotes = (c.quotes || []).map(q => full(q, c)).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
     const modeChanged = quotes.length && !!quotes[0].back !== !!r.back;
     const relevant = modeChanged ? [] : quotes.filter(q => matches(r, q));
-    const current = relevant.filter(q => exactDate(r, q));
+    let current = relevant.filter(q => exactDate(r, q));
     // Po przesunięciu etapu oferta z nowego dnia może być tylko w wynikach skanu.
     const options = (c.offers || []).filter(o => exactDate(r, o) && matches(r, o)).map(o => full(o, c));
     const saved = pick(options, c.direct, c).best;
-    if (saved && (!current.length || saved.seen > current[0].date)) {
+    if (c.at && (current.some(q => atTime(q, c)) || (saved && atTime(saved, c)))) current = current.filter(q => atTime(q, c));
+    if (saved && (!current.length || saved.seen > current[0].date || (c.at && saved.seen === current[0].date && saved.price < current[0].price))) {
       current.unshift({ ...saved, date: saved.seen, auto: true, note: [saved.airline, saved.numbers].filter(Boolean).join(' · ') });
     }
     const last = current[0] || relevant[0] || null, approx = !!last && !current.length;
@@ -258,7 +263,7 @@ window.Atlas = window.Atlas || {};
   function keepOffers(f, r, mine, day) {
     const fine = mine.filter(o => o.price > 0 && !o.selfTransfer && !o.changeAirport && o.stops <= 2 && o.minutes < MAX_MIN && (!f.direct || o.stops === 0)), fresh = [], seen = new Set();
     [...new Set(fine.map(o => o.date))].forEach(d => {
-      const l = fine.filter(o => o.date === d), w = o => full(o, f).price + (penalty(o) ?? 3000), top = l.slice().sort((a, b) => w(a) - w(b)).slice(0, 3);
+      const l = fine.filter(o => o.date === d), w = o => full(o, f).price + (penalty(o) ?? 3000) - (f.at && atTime(o, f) ? 1e5 : 0), top = l.slice().sort((a, b) => w(a) - w(b)).slice(0, 3);
       l.filter(o => !top.includes(o)).sort((a, b) => a.price - b.price).slice(0, 2).concat(top).forEach(o => {
         const id = [d, ...(o.back ? [o.back] : []), o.from, o.to, o.numbers || o.depart || o.price].join(' '); if (seen.has(id)) return; seen.add(id);
         fresh.push({ id, price: o.price, flight: d, from: o.from, to: o.to, stops: o.stops, minutes: o.minutes, layover: o.layover, via: o.via, depart: o.depart, arrive: o.arrive, ...(o.back ? { back: o.back, backDepart: o.backDepart, backArrive: o.backArrive } : {}), airline: o.airline, numbers: o.numbers, segs: o.segs || '', url: o.url || '', source: o.source || '', seen: day });
