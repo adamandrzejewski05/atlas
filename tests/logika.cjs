@@ -192,6 +192,8 @@ async function integration() {
   p.fares[0].at = '06:00'; assert.equal(now(), '06:10');
   scan('2', [o('19:15', 200, 'JQ1'), o('18:00', 210, 'JQ3'), o('17:00', 220, 'JQ4'), o('16:00', 230, 'JQ5'), o('15:00', 240, 'JQ6'), o('06:20', 400, 'JQ2')]); assert.equal(now(), '06:20');
   p.fares[0].at = '03:00'; assert.equal(now(), '19:15'); // brak lotu o tej porze: najlepszy z pozostałych
+  const long = { ...o('20:30', 100, 'TC1'), stops: 2, minutes: 1220, layover: 440 };
+  assert.equal(Fares.pick([long], false, {}).best, null); assert.equal(Fares.pick([long], false, { at: '20:30' }).best, long); // świadomie wybrana dłuższa przesiadka
   n++; console.log('ok  wybrana godzina wylotu');
 }
 integration().then(() => console.log(n + ' testów zaliczonych')).catch(e => { console.error(e); process.exitCode = 1; });

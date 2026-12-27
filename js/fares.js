@@ -116,9 +116,9 @@ window.Atlas = window.Atlas || {};
   // --- Bagaż nadany (1 sztuka) ---
   // Źródła podają najtańszą taryfę, zwykle bez walizki. Dopłaty w zł: [loty krajowe, międzynarodowe, dalekie od 7 h w powietrzu]. 0 = walizka w cenie.
   // To szacunki z cenników i Lotów Google z 27.12.2026. Dokładną kwotę właściciel wpisuje w „Lotniska i limit” (fares[].bags).
-  const BAG = { TK: [0, 0, 0], ET: [0, 0, 0], CZ: [0, 0, 0], OM: [0, 0, 0], PG: [0, 0, 0], CA: [0, 0, 0], CX: [0, 0, 0], SQ: [0, 0, 0], QF: [0, 0, 0], KQ: [0, 0, 0], KE: [0, 0, 0], TC: [0, 0, 0],
+  const BAG = { TK: [0, 0, 0], ET: [0, 0, 0], CZ: [0, 0, 0], OM: [0, 0, 0], PG: [0, 0, 0], CA: [0, 0, 0], CX: [0, 0, 0], SQ: [0, 0, 0], QF: [0, 0, 0], KQ: [0, 0, 0], KE: [0, 0, 0], TC: [0, 0, 0], QR: [0, 0, 0],
     JQ: [110, 190, 300], TR: [110, 110, 190], '9C': [100, 200, 300], VA: [100, 85, 200], FJ: [100, 250, 400], LA: [125, 200, 420], H2: [125, 210, 300], JA: [100, 170, 300], AR: [110, 165, 400], G3: [90, 130, 300], AD: [100, 150, 300], TP: [130, 130, 300] };
-  const NAMES = [[/turkish/i, 'TK'], [/ethiopian/i, 'ET'], [/china southern/i, 'CZ'], [/miat/i, 'OM'], [/bangkok airways/i, 'PG'], [/air china/i, 'CA'], [/cathay/i, 'CX'], [/singapore airlines/i, 'SQ'], [/qantas/i, 'QF'], [/kenya/i, 'KQ'], [/korean air/i, 'KE'], [/air tanzania/i, 'TC'], [/jetstar/i, 'JQ'], [/scoot/i, 'TR'], [/spring/i, '9C'], [/virgin aus/i, 'VA'], [/fiji/i, 'FJ'], [/latam/i, 'LA'], [/sky airline/i, 'H2'], [/jetsmart/i, 'JA'], [/aerol[ií]neas/i, 'AR'], [/\bgol\b/i, 'G3'], [/azul/i, 'AD'], [/\btap\b/i, 'TP']];
+  const NAMES = [[/turkish/i, 'TK'], [/ethiopian/i, 'ET'], [/china southern/i, 'CZ'], [/miat/i, 'OM'], [/bangkok airways/i, 'PG'], [/air china/i, 'CA'], [/cathay/i, 'CX'], [/singapore airlines/i, 'SQ'], [/qantas/i, 'QF'], [/kenya/i, 'KQ'], [/qatar/i, 'QR'], [/korean air/i, 'KE'], [/air tanzania/i, 'TC'], [/jetstar/i, 'JQ'], [/scoot/i, 'TR'], [/spring/i, '9C'], [/virgin aus/i, 'VA'], [/fiji/i, 'FJ'], [/latam/i, 'LA'], [/sky airline/i, 'H2'], [/jetsmart/i, 'JA'], [/aerol[ií]neas/i, 'AR'], [/\bgol\b/i, 'G3'], [/azul/i, 'AD'], [/\btap\b/i, 'TP']];
   function carriers(o) {
     const l = (o.segs || '').split('|').filter(Boolean).map(s => s.split(' ')[3].slice(0, 2)); if (l.length) return [...new Set(l)];
     const n = [o.airline, o.numbers, o.note].filter(Boolean).join(' · '), m = NAMES.filter(x => x[0].test(n)).map(x => x[1]); return m.length ? m : [...new Set([...n.matchAll(/\b([A-Z][A-Z0-9]|\d[A-Z])\d{1,4}\b/g)].map(x => x[1]))];
@@ -148,9 +148,10 @@ window.Atlas = window.Atlas || {};
   function pick(offers, direct, c) {
     const cost = o => full(o, c).price, priced = offers.filter(o => o.price > 0);
     let ok = priced.map(o => ({ o, w: penalty(o) })).filter(x => x.w !== null && (!direct || x.o.stops === 0));
-    if (ok.some(x => atTime(x.o, c))) ok = ok.filter(x => atTime(x.o, c)); // gdy lotu o tej godzinie nie ma, liczy się najlepszy z pozostałych
+    const chosen = !!(c && c.at) && ok.some(x => atTime(x.o, c)); // wybrany lot może mieć dłuższą przesiadkę, właściciel o niej wie
+    if (chosen) ok = ok.filter(x => atTime(x.o, c)); // gdy lotu o tej godzinie nie ma, liczy się najlepszy z pozostałych
     const comfy = ok.some(x => (x.o.layover || 0) <= 360);
-    const pool = ok.filter(x => (x.o.layover || 0) <= 360 || (comfy && ok.length));
+    const pool = chosen ? ok : ok.filter(x => (x.o.layover || 0) <= 360 || (comfy && ok.length));
     pool.sort((a, b) => (cost(a.o) + a.w) - (cost(b.o) + b.w) || a.o.minutes - b.o.minutes);
     const cheapest = priced.slice().sort((a, b) => a.price - b.price)[0] || null;
     return { best: pool.length ? pool[0].o : null, cheapest };
