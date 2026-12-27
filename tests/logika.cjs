@@ -10,7 +10,22 @@ T('zmiana długości przesuwa tylko niepotwierdzone', () => { const p = plan(); 
 T('skracanie zostawia dni z rezerwacją', () => { const p = plan(); Plan.resize(p, p.stages[1], 1); assert.equal(p.stages[1].days[0].id, 'sg0'); });
 T('budżet: wpłata ze źródła nie podwaja prognozy', () => { const b = Plan.budget(plan()); assert.equal(b.saved, 400); assert.equal(b.forecast, 700); assert.equal(b.paid, 100); assert.equal(b.due, 60); assert.equal(b.total, 460); assert.equal(b.missing, 540); assert.equal(b.left.work, 140); assert.equal(b.free, 360); assert.equal(b.freeNow, 300); });
 T('budżet: wypłata przeniesiona do skarbonki nie zmienia sumy', () => { const p = plan(), a = Plan.budget(p); p.translations.items[0].state = 'paid'; p.jar.entries.push({ id: 'w', amount: 60, source: 'work', job: 'j', label: '', date: '' }); const b = Plan.budget(p); assert.equal(b.due, 0); assert.equal(b.total, a.total); assert.equal(b.forecast, a.forecast); p.translations.fx = ''; p.translations.items[0].state = 'done'; assert.equal(Plan.budget(p).due, 0); });
-T('zlecenia', () => { const j = Plan.jobStats(plan()); assert.equal(j.usd, 15); assert.equal(j.perDay, 5); });
+T('zlecenia od pierwszego dnia do dziś', () => {
+  const p = plan(), j = p.translations.items[0];
+  j.begin = j.end = D.today();
+  assert.equal(Plan.jobStats(p).perDay, 15);
+  j.begin = D.addDays(D.today(), -2);
+  assert.equal(Plan.jobStats(p).perDay, 5);
+});
+T('średnia dzienna uwzględnia przerwy, weekendy i nakładające się zlecenia', () => {
+  const p = plan(), items = p.translations.items, j = items[0];
+  j.begin = j.end = D.addDays(D.today(), -9);
+  items.push({ ...j, state: 'paid' }, { ...j, state: 'active' });
+  assert.equal(Plan.jobStats(p).usd, 30);
+  assert.equal(Plan.jobStats(p).perDay, 3);
+  items.length = 0;
+  assert.equal(Plan.jobStats(p).perDay, null);
+});
 T('trasy i link Google', () => { const r = Fares.routes(plan())[0]; assert.deepEqual([r.from, r.to, r.min, r.max], [['HKG'], ['SIN'], '2030-03-03', '2030-03-07']); assert(Fares.googleUrl('BNE', 'VLI', '2027-08-16').endsWith('CBwQAhoeEgoyMDI3LTA4LTE2agcIARIDQk5FcgcIARIDVkxJQAFIAXABggELCP___________wGYAQI')); });
 T('wybór lotu: przesiadka musi się opłacać', () => { const o = (price, stops, layover, minutes) => ({ price, stops, layover, minutes: minutes || 600 }); assert.equal(Fares.pick([o(1000, 0, 0), o(800, 1, 120)]).best.price, 1000); assert.equal(Fares.pick([o(1000, 0, 0), o(600, 1, 120)]).best.price, 600); assert.equal(Fares.pick([o(600, 1, 700)]).best, null); assert.equal(Fares.pick([o(500, 1, 60, 1900)]).best, null); });
 T('pusty skan nie kasuje cen', () => { const p = plan(), of = [{ price: 900, date: '2030-03-05', from: 'HKG', to: 'SIN', stops: 0, minutes: 240, layover: 0, airline: 'X', numbers: '' }]; Fares.applyScan(p, Fares.routes(p), null, { offers: of, problems: [], run: '1', at: '2029-12-01T00:00:00Z' }, 't'); Fares.applyScan(p, Fares.routes(p), [{ route: 'l1' }], { offers: [], problems: [], run: '2' }, 't'); const r = Fares.routes(p)[0]; assert.equal(r.state, 'price'); assert.equal(r.last.base, 900); assert.equal(p.fares[0].quotes[0].price, 900); assert.equal(r.scan.state, 'empty'); });
