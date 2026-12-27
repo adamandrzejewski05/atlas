@@ -1,0 +1,5 @@
+Atlas-RTW-*.json
+*plan*.json
+Atlas-zlecenia*.csv
+node_modules/
+.env
