@@ -1,8 +1,8 @@
 // Uruchom: node tests/logika.cjs   (bez instalowania czegokolwiek, dane zmyślone, zero zapytań do sieci)
 const fs = require('fs'), path = require('path'), assert = require('assert');
 global.window = global; global.btoa = global.btoa || (s => Buffer.from(s, 'latin1').toString('base64'));
-for (const f of ['icons', 'util', 'store', 'plan', 'fares', 'apify']) (0, eval)(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'));
-const { Store, Plan, Fares, D, F, Apify } = window.Atlas; let n = 0; const T = (t, f) => { f(); n++; console.log('ok  ' + t); };
+for (const f of ['icons', 'util', 'store', 'plan', 'fares', 'apify', 'sync']) (0, eval)(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'));
+const { Store, Plan, Fares, D, F, Apify, Sync } = window.Atlas; let n = 0; const T = (t, f) => { f(); n++; console.log('ok  ' + t); };
 const stage = (id, name, x, y, k) => ({ id, name, code: id, img: id, x, y, desc: '', days: Array.from({ length: k }, (_, i) => ({ id: id + i, place: name, note: '' })) });
 const plan = () => Store.normalize({ version: 2, start: '2030-03-01', first: { id: 'a', place: 'Warszawa' }, last: { id: 'z', place: 'Warszawa' }, stages: [stage('hk', 'Hongkong', 114, 22, 3), stage('sg', 'Singapur', 104, 1, 3)], bookings: [{ id: 'l1', day: 'sg0', date: '2030-03-05', cat: 'Lot', title: 'Hongkong – Singapur', status: 'W planie', price: 700 }, { id: 'l2', day: 'z', date: '2030-03-08', cat: 'Nocleg', title: 'Hotel', status: 'Opłacone', price: 100 }], jar: { goal: 1000, entries: [{ id: 'e', amount: 400, source: 'gift' }] }, money: { gift: 500, sales: 0, work: 100, extra: 0, months: 2, reserve: 0 }, translations: { rate: 10, fx: 4, items: [{ id: 'j', words: 1500, rate: 10, begin: '2030-01-01', end: '2030-01-03', state: 'done' }] } });
 T('daty i zapis liczb', () => { assert.equal(D.addDays('2030-02-28', 1), '2030-03-01'); assert.equal(D.range('2030-07-30', '2030-08-06'), '30 lip – 6 sie'); assert.equal(F.zl(12500.5), '12\u00a0500,50\u00a0zł'); });
@@ -16,4 +16,13 @@ T('pusty skan nie kasuje cen', () => { const p = plan(), of = [{ price: 900, dat
 T('planer trzyma się granic', () => { const p = plan(), rows = p.stages.map(s => Plan.plannerRow(p, s)); const r = Plan.solve(p, { start: '', priority: 'length', rows, mongolia: false }); assert(r.ok); assert.equal(r.changes.length, 0); });
 T('kopia: nieznane pola przeżywają', () => { const p = plan(); p.nowePole = { a: 1 }; assert.deepEqual(Store.normalize(JSON.parse(JSON.stringify(p))).nowePole, { a: 1 }); });
 T('koszt skanu', () => { assert.equal(Apify.cap(0.006), 0.01); assert.equal(Apify.cap(0.15), 0.17); });
+T('synchronizacja: zmiany z dwóch urządzeń się łączą', () => {
+  const b = plan(), l = JSON.parse(JSON.stringify(b)), r = JSON.parse(JSON.stringify(b));
+  l.jar.entries.push({ id: 'l', label: '', date: '', amount: 50, source: 'other', job: '' }); r.jar.entries.push({ id: 'r', label: '', date: '', amount: 70, source: 'other', job: '' });
+  r.stages[0].days[1].note = 'z telefonu'; l.stages[1].days[2].note = 'z komputera'; r.bookings = r.bookings.filter(x => x.id !== 'l2'); l.stages.reverse(); r.stages.push(Store.normalize({ start: '2030-01-01', stages: [stage('au', 'Australia', 151, -33, 2)] }).stages[0]);
+  const m = Sync.mergePlans(b, l, r);
+  assert.equal(m.money.saved, 520); assert.equal(m.stages.find(x => x.id === 'hk').days[1].note, 'z telefonu'); assert.equal(m.stages.find(x => x.id === 'sg').days[2].note, 'z komputera');
+  assert.deepEqual(m.bookings.map(x => x.id), ['l1']); assert(m.stages.some(x => x.id === 'au')); assert(m.stages.findIndex(x => x.id === 'sg') < m.stages.findIndex(x => x.id === 'hk'));
+});
+T('synchronizacja: sporne pole i usunięcie kontra edycja', () => { const M = Sync.merge; assert.deepEqual(M({ a: 1 }, { a: 2 }, { a: 3 }), { a: 2 }); assert.deepEqual(M([{ id: 'x', v: 1 }], [], [{ id: 'x', v: 2 }]), [{ id: 'x', v: 2 }]); assert.deepEqual(M([{ id: 'x', v: 1 }], [], [{ id: 'x', v: 1 }]), []); });
 console.log(n + ' testów zaliczonych');

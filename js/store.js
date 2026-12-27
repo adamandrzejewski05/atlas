@@ -1,4 +1,4 @@
-// Dane użytkownika. Żyją TYLKO w przeglądarce (localStorage) i w pliku kopii JSON.
+// Dane użytkownika. Żyją w przeglądarce (localStorage), w pliku kopii JSON i, jeśli włączy synchronizację, w jego PRYWATNYM repozytorium.
 // Nigdy nie wpisuj tu prawdziwego planu, finansów ani tokenu: repozytorium jest publiczne.
 window.Atlas = window.Atlas || {};
 (function (A) {
@@ -49,7 +49,8 @@ window.Atlas = window.Atlas || {};
   const S = {
     CATS, STATUSES, JOB_STATES, ls, normalize, plan: null, persistent: true,
     load() { const r = ls.get(KEY); if (!r) return null; try { this.plan = normalize(JSON.parse(r)); } catch (e) { this.plan = null; ls.set(KEY + '-uszkodzony', r); } return this.plan; },
-    save() { syncSaved(this.plan); this.persistent = ls.set(KEY, JSON.stringify(this.plan)); return this.persistent; },
+    onSave: null,
+    save(quiet) { syncSaved(this.plan); this.persistent = ls.set(KEY, JSON.stringify(this.plan)); if (!quiet && this.onSave) this.onSave(); return this.persistent; },
     // Wczytanie kopii. Nazwa zleceniodawcy zostaje, jeśli starsza kopia jej nie ma.
     replace(raw) { const old = this.plan, p = normalize(raw); if (old && !raw.names && old.names) p.names = A.clone(old.names); this.plan = p; return this.save(); },
     exportJson() { return JSON.stringify(this.plan, null, 2); },

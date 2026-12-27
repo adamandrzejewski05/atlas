@@ -1,6 +1,6 @@
 // Okna, formularze i akcje. Każdy przycisk ma data-a="akcja:argument" → funkcja w ACT.
 (function (A) {
-  const { D, F, esc, icon, V, Store, Plan, Fares, Apify } = A, P = () => Store.plan;
+  const { D, F, esc, icon, V, Store, Plan, Fares, Apify, Sync } = A, P = () => Store.plan;
   const ui = { tab: 'przeglad', view: 'etapy', sub: 'lista', sel: 0, bigMap: false, q: '', cat: '', st: '', jq: '', jm: '', js: '', scan: null, rules: false };
   const app = document.getElementById('app'), dlg = document.getElementById('dlg');
   let map = null, onSubmit = null;
@@ -190,6 +190,35 @@ ${hint('„Stałe” utrzymuje obecną liczbę dni. Stawki dzienne służą do p
     });
   }
 
+  // --- synchronizacja z GitHubem ---
+  Store.onSave = () => Sync.changed();
+  Sync.canApply = () => !dlg.open;
+  Sync.apply = p => { document.querySelectorAll('.toast').forEach(x => x.remove()); Store.plan = p; Store.save(true); render(); };
+  Sync.merged = () => toast('Połączono zmiany z dwóch urządzeń');
+  Sync.status = () => { const e = document.getElementById('syncbar'); if (e) e.innerHTML = V.syncBar(); const d = dlg.querySelector('#syncst'); if (d) d.innerHTML = V.syncStatus(); };
+  const defRepo = () => { const h = location.hostname, u = h.endsWith('.github.io') ? h.slice(0, -10) : ''; return (Sync.cfg() || {}).repo || (u ? u + '/atlas-dane' : ''); };
+  function syncDlg(msg) {
+    const c = Sync.cfg();
+    if (c) return open('Synchronizacja', `<div class="stack"><div id="syncst">${V.syncStatus()}</div>${V.row('Repozytorium', `<a href="https://github.com/${esc(c.repo)}" target="_blank" rel="noopener">${esc(c.repo)}</a>`)}${hint('Zmiany wysyłają się same po kilku sekundach. Na innym urządzeniu pojawią się po otwarciu Atlasa. Starsze wersje planu są w historii pliku plan.json na GitHubie.')}<button type="button" class="btn soft full" data-a="syncnow">${icon('refresh-cw')}Synchronizuj teraz</button><button type="button" class="btn full" data-a="rekey">${icon('key-round')}Zmień klucz</button><button type="button" class="btn full" data-a="unsync">Odłącz to urządzenie</button></div>`);
+    const u = defRepo().split('/')[0], url = 'https://github.com/settings/personal-access-tokens/new?name=Atlas&description=Synchronizacja+planu&expires_in=365&contents=write' + (u ? '&target_name=' + encodeURIComponent(u) : '');
+    open('Połącz z GitHubem', `<div class="stack">${msg ? `<div class="note">${esc(msg)}</div>` : ''}<p>Plan będzie ten sam na każdym urządzeniu, a Claude i ChatGPT zobaczą go w Twoim prywatnym repozytorium.</p>${fld('Repozytorium z danymi', 'repo', defRepo(), { ph: 'nazwa/atlas-dane', attr: 'autocapitalize="none" spellcheck="false"' })}${fld('Klucz GitHub', 'token', '', { type: 'password', ph: 'github_pat_…' })}<p class="hint"><a href="${esc(url)}" target="_blank" rel="noopener">Utwórz klucz</a>: w „Repository access” wybierz „Only select repositories” i wskaż repozytorium z danymi. Klucz zostaje tylko w tej przeglądarce. Nie wklejaj go do czatu.</p></div>`, {
+      ok: 'Połącz', submit: v => {
+        const m = v.repo.replace(/^https?:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, ''); if (!/^[\w.-]+\/[\w.-]+$/.test(m)) return 'Wpisz repozytorium jako nazwa/repozytorium.'; if (!/^(github_pat_|gh[pousr]_)\w{20,}$/.test(v.token)) return 'To nie wygląda na klucz GitHub. Zaczyna się od github_pat_.';
+        const b = dlg.querySelector('.fa .pri'), cfg = { repo: m, token: v.token }; b.disabled = true; b.textContent = 'Łączę…';
+        Sync.check(cfg).then(({ remote }) => {
+          const go = async from => { close(); await Sync.link(cfg, from, remote); render(); if (!Sync.error) toast('Synchronizacja działa'); };
+          if (!remote) { if (!P()) { b.disabled = false; b.textContent = 'Połącz'; return fail('Połączenie działa, ale nie ma tam jeszcze planu. Najpierw wczytaj plan na jednym urządzeniu i połącz je.'); } return go('local'); }
+          if (!P() || Sync.same(P(), remote.plan)) return go('github');
+          const q = remote.plan; open('Który plan zostawić?', `<div class="stack"><p>Na GitHubie i na tym urządzeniu są różne plany.</p><div class="box">${V.row('GitHub', `${D.range(q.start, Plan.end(q))} · ${F.days(Plan.total(q))} · ${F.zl(q.money.saved)}`)}${V.row('To urządzenie', `${D.range(P().start, Plan.end(P()))} · ${F.days(Plan.total(P()))} · ${F.zl(P().money.saved)}`)}</div><button type="button" class="btn pri full" id="kg">Weź plan z GitHuba</button><button type="button" class="btn full" id="kl">Zostaw plan z tego urządzenia</button></div>`);
+          dlg.querySelector('#kg').onclick = () => { Store.addVariant('Przed synchronizacją'); go('github'); }; dlg.querySelector('#kl').onclick = () => go('local');
+        }).catch(e => { b.disabled = false; b.textContent = 'Połącz'; fail(e.message); });
+      }
+    });
+  }
+  addEventListener('online', () => Sync.now()); addEventListener('focus', () => Sync.now());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden || Sync.dirty()) Sync.now(); });
+  setInterval(() => { if (!document.hidden) Sync.now(); }, 60000);
+
   // --- pliki ---
   function save(name, text, type) { if (A.saveFile) return A.saveFile(name, text, type, toast); const u = URL.createObjectURL(new Blob([text], { type })), a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); }
   function pickFile() {
@@ -203,7 +232,7 @@ ${hint('„Stałe” utrzymuje obecną liczbę dni. Stawki dzienne służą do p
   }
   function settingsDlg() {
     const b = (a, ic, t, c) => `<button type="button" class="btn full ${c || ''}" data-a="${a}">${icon(ic)}${t}</button>`;
-    open('Ustawienia podróży', `<div class="stack">${hint('Zmiany zapisują się automatycznie w tej przeglądarce. Kopia JSON zawiera również skarbonkę i zlecenia. Pobierz ją, żeby przenieść plan na inne urządzenie lub zachować wcześniejszą wersję.')}${b('startdate', 'calendar-days', 'Zmień datę wylotu')}${b('window', 'calendar-clock', 'Okno podróży')}${b('export', 'download', 'Pobierz kopię planu (JSON)', 'pri')}${b('import', 'upload', 'Wczytaj kopię planu')}${b('variants', 'history', 'Warianty podróży')}${b('ics', 'calendar', 'Eksportuj dni do kalendarza (.ics)')}</div>`);
+    open('Ustawienia podróży', `<div class="stack">${hint((Sync.cfg() ? 'Zmiany zapisują się same na tym urządzeniu i w Twoim prywatnym repozytorium.' : 'Zmiany zapisują się automatycznie w tej przeglądarce.') + ' Kopia JSON zawiera również skarbonkę i zlecenia. Pobierz ją, żeby przenieść plan na inne urządzenie lub zachować wcześniejszą wersję.')}${b('sync', 'refresh-cw', Sync.cfg() ? 'Synchronizacja · włączona' : 'Połącz z GitHubem')}${b('startdate', 'calendar-days', 'Zmień datę wylotu')}${b('window', 'calendar-clock', 'Okno podróży')}${b('export', 'download', 'Pobierz kopię planu (JSON)', 'pri')}${b('import', 'upload', 'Wczytaj kopię planu')}${b('variants', 'history', 'Warianty podróży')}${b('ics', 'calendar', 'Eksportuj dni do kalendarza (.ics)')}</div>`);
   }
   const csv = () => { const q = s => { s = String(s); if (/^[=+\-@\t]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }; return '\ufeff' + [['Tytuł', 'Zleceniodawca', 'Słowa', 'USD za 1000 słów', 'Zarobki USD', 'Rozpoczęcie', 'Ukończenie', 'Status', 'Notatki'], ...P().translations.items.map(j => [j.title, j.client === 'other' ? 'Inny' : Store.client(), j.words, String(j.rate).replace('.', ','), F.group(Plan.jobUsd(j), 2).replace(/\u00a0/g, ''), j.begin, j.end, Store.JOB_STATES[j.state], j.note])].map(r => r.map(q).join(';')).join('\r\n'); };
 
@@ -237,6 +266,7 @@ ${hint('„Stałe” utrzymuje obecną liczbę dni. Stawki dzienne służą do p
     lastscan: async () => { toast('Wczytuję ostatni skan…'); try { const r = await Apify.lastScan(); if (!r) return fail('Na koncie nie ma jeszcze żadnego skanu.'); report(r, null, Apify.PROVIDERS[r.provider].name); } catch (x) { fail(x.message); } },
     settings: settingsDlg, export: () => { save(`Atlas-RTW-${D.today()}.json`, Store.exportJson(), 'application/json'); if (!A.saveFile) toast('Kopia planu pobrana'); }, import: pickFile, ics: () => { save('Atlas-kalendarz.ics', Plan.ics(P()), 'text/calendar'); if (!A.saveFile) toast('Kalendarz pobrany'); },
     window: () => open('Okno podróży', fg([fld('Najwcześniejszy wylot', 'a', P().window.from, { type: 'date', half: 1 }), fld('Najpóźniejszy powrót', 'b', P().window.to, { type: 'date', half: 1 }), hint('W tych granicach planer dobiera długość pobytów.')]), { submit: v => { if (!D.isIso(v.a) || !D.isIso(v.b) || v.b <= v.a) return 'Powrót musi być po wylocie.'; if (D.diff(v.a, v.b) > 400) return 'Okno może mieć najwyżej 400 dni.'; commit(p => { p.window = { from: v.a, to: v.b }; }); } }),
+    sync: () => syncDlg(), rekey: () => { const r = Sync.cfg().repo; Sync.unlink(); syncDlg(); dlg.querySelector('[name=repo]').value = r; }, unsync: () => { Sync.unlink(); close(); render(); toast('Odłączono. Plan zostaje na tym urządzeniu'); }, syncnow: async () => { close(); await Sync.now(); toast(Sync.error ? Sync.error.message : 'Plan jest aktualny'); },
     demo: () => { Store.replace(Store.demo()); render(true); }
   };
   document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const i = b.dataset.a.indexOf(':'), k = i < 0 ? b.dataset.a : b.dataset.a.slice(0, i); if (ACT[k]) { if (b.closest('form') && b.type === 'submit') e.preventDefault(); ACT[k](i < 0 ? undefined : b.dataset.a.slice(i + 1)); } });
@@ -246,6 +276,6 @@ ${hint('„Stałe” utrzymuje obecną liczbę dni. Stawki dzienne służą do p
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && ui.bigMap && !dlg.open) ACT.bigmap(); });
   // Drugie okno tej samej przeglądarki: nie nadpisuj nowszych zmian.
   addEventListener('storage', e => { if (e.key === 'atlas-plan' && e.newValue) { Store.load(); close(); render(); toast('Wczytano zmiany z innej karty'); } });
-  Store.load(); render();
+  Store.load(); render(); Sync.now();
   A.App = { ui, render, ACT };
 })(window.Atlas);
