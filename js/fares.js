@@ -203,6 +203,9 @@ window.Atlas = window.Atlas || {};
     if (r.state !== 'price' || r.approx) return null; const l = r.current.filter(q => (q.stops ?? 0) === (r.last.stops ?? 0) && D.diff(q.date, D.today()) <= 60), a = l[l.length - 1], n = a ? D.diff(a.date, r.last.date) : 0;
     return n >= 7 ? { days: n, pct: Math.round((r.last.price / a.price - 1) * 100) } : null;
   }
+  // Powiadomienie Google pilnuje jednej daty i nie wie o zmianach w planie. Stąd lista tych, które trzeba przestawić.
+  const alertOff = r => !!(r.cfg.mark && r.cfg.markFor && r.cfg.markFor !== r.key && !r.unknown && !r.manual && tier(r) !== 'K');
+  const alertUrl = r => googleUrl(r.last && r.last.from || r.pair[0], r.last && r.last.to || r.pair[1], r.date, r.back); // te same lotniska, co w ostatniej cenie
   // Oferty z ostatniego skanu, pogrupowane po dniach.
   function offers(r) {
     const l = (Array.isArray(r.cfg.offers) ? r.cfg.offers : []).filter(o => matches(r, o) && o.price > 0), min = Math.min(...l.map(o => o.price)), days = new Map();
@@ -267,5 +270,5 @@ window.Atlas = window.Atlas || {};
   // „Bangkok” albo „BKK” → { name, codes }
   const plain = s => s.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l');
   function place(s) { const k = Object.keys(AIRPORTS).find(x => plain(x) === plain(s)); if (k) return { name: k, codes: AIRPORTS[k], known: true }; const c = s.trim().toUpperCase(); return IATA.test(c) ? { name: c, codes: [c], known: false } : null; }
-  A.Fares = { AIRPORTS, EU, TIERS, tier, advice, trend, offers, returns, links, flightUrl, place, routes, label, googleUrl, pick, penalty, isGood, status, cfgOf, searches, applyScan, median };
+  A.Fares = { AIRPORTS, EU, TIERS, tier, advice, trend, alertOff, alertUrl, offers, returns, links, flightUrl, place, routes, label, googleUrl, pick, penalty, isGood, status, cfgOf, searches, applyScan, median };
 })(window.Atlas);

@@ -30,6 +30,11 @@ T('ważność i termin zakupu', () => {
   p.fares[0].limit = 0; p.fares[0].quotes.push({ id: 'q2', price: 2000, date: D.today(), flight: D.addDays(p.bookings[0].date, 2), stops: 0 }); assert.notEqual(Fares.advice(Fares.routes(p)[0]).state, 'buy');
   p.bookings[0].status = 'Opłacone'; assert.equal(Fares.tier(Fares.routes(p)[0]), 'K');
 });
+T('powiadomienie idzie za datą z planu', () => {
+  const p = plan(), k = Fares.routes(p)[0].key; p.fares = [{ id: 'l1', title: '', from: '', to: '', limit: 0, mark: '2029-12-01', markFor: k, quotes: [] }]; const r = () => Fares.routes(p)[0]; assert(!Fares.alertOff(r()));
+  p.start = D.addDays(p.start, 1); Plan.reschedule(p); assert(Fares.alertOff(r())); const t = Buffer.from(new URL(Fares.alertUrl(r())).searchParams.get('tfs'), 'base64url').toString('latin1'); assert(t.includes(r().date) && r().date !== k);
+  p.bookings[0].status = 'Opłacone'; assert(!Fares.alertOff(r())); p.bookings[0].status = 'W planie'; p.fares[0].mark = ''; assert(!Fares.alertOff(r()));
+});
 T('lot w obie strony: jeden wiersz, własne ceny, powrót po usunięciu', () => {
   const p = plan(); p.bookings.push({ id: 'l3', day: 'sg2', date: '2030-03-07', cat: 'Lot', title: 'Singapur – Hongkong', status: 'W planie', price: '' }); assert.equal(Fares.routes(p).length, 2); assert.deepEqual(Fares.returns(p, Fares.routes(p)[0]).map(x => x.id), ['l3']);
   p.fares = [{ id: 'l1', title: '', from: '', to: '', limit: 0, rt: 'l3', quotes: [{ id: 'a', price: 500, date: '2029-12-01', flight: '2030-03-05' }] }]; let r = Fares.routes(p); const g = r[0].back; assert.equal(r.length, 1); assert.equal(r[0].state, 'stale'); assert.equal(Fares.searches(r, 'plan')[0].back, g);

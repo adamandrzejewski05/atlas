@@ -49,10 +49,10 @@ Plan leży w `atlas-dane/plan.json`. Strona pobiera go przy otwarciu i co minut�
 ## Loty: ważność, termin zakupu, linki, powiadomienia
 - Pola opcjonalne w `fares[]`: `offers` (oferty z ostatniego skanu, do 5 na dzień), `prio` (A/B/C, wybór właściciela), `est` (szacunek, służy tylko do kolejności, nie pokazuj go jako ceny), `rt` (id rezerwacji powrotu = bilet w obie strony, jeden wiersz), `mark` i `markFor` (powiadomienie włączone i dla jakiej daty). W `quotes[]`: `level`, `below` (ocena Google) i `back` (data powrotu).
 - Ważność (`tier`): od 1000 zł A, od 500 zł B, niżej C. Powiadomienia tylko dla drogich i dla Rapa Nui, nie dla lotów po ok. 300 zł.
-- Daty w planie są ruchome, dopóki właściciel ich nie potwierdzi. Cena z lotu do 7 dni obok (`NEAR`) zostaje jako orientacyjna, a powiadomienie uznajemy za aktualne przy różnicy do 5 dni.
+- Daty w planie są ruchome, dopóki właściciel ich nie potwierdzi. Cena z lotu do 7 dni obok (`NEAR`) zostaje jako orientacyjna, a powiadomienie ma iść za datą z planu: gdy `markFor` różni się od daty lotu, `alertOff()` pokazuje je na liście „Alerty do zmiany”.
 - Nowe dni etapu wchodzą przed dzień z lotem lub transportem wylotowym (`resize`), żeby wylot jechał z końcem etapu.
 - Termin zakupu (`advice`): 133–50 dni przed lotem międzynarodowym, 57–22 przed krajowym. To średnie Google Flights, głównie z USA. Pisz „zwykle”, nigdy jako prognozę.
-- Powiadomienia e-mail wysyła Google („Monitoruj ceny” na koncie właściciela), a nie Atlas. Strona nie ma serwera.
+- Powiadomienia e-mail wysyła Google („Monitoruj ceny” na koncie właściciela), a nie Atlas. Strona nie ma serwera i nie zmieni ustawień Google sama. `markFor` zmieniaj dopiero, gdy nowe powiadomienie naprawdę jest włączone na koncie właściciela, a stare usunięte.
 - Link do konkretnego lotu: Skyscanner `/config/{id}` albo `flightUrl()` z pola `segs`. Bez `segs` link otwiera listę lotów z danego dnia.
 - Skarbonka: `budget().total` = odłożone + do wypłaty (`due`). Od tej sumy liczy się „brakuje” i procent.
 
