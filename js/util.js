@@ -13,6 +13,7 @@ window.Atlas = window.Atlas || {};
   const today = () => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10); };
   const long = iso => { const [y, m, d] = parts(iso); return `${d} ${MON[m - 1]} ${y}`; };
   const short = iso => { const [, m, d] = parts(iso); return `${d} ${MON_S[m - 1]}`; };
+  const DOW = ['nd.', 'pn.', 'wt.', 'śr.', 'czw.', 'pt.', 'sob.'], dow = iso => DOW[new Date(ms(iso)).getUTCDay()] + ' ' + short(iso); // "czw. 22 lip"
   // "6–12 lip" albo "30 lip – 6 sie"
   function range(a, b, names) {
     const n = names || MON_S, [y1, m1, d1] = parts(a), [y2, m2, d2] = parts(b);
@@ -36,5 +37,5 @@ window.Atlas = window.Atlas || {};
   const uid = () => (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'id' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const clone = o => JSON.parse(JSON.stringify(o));
   const icon = (n, cls) => `<svg class="ic ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${A.ICONS[n] || ''}</svg>`;
-  Object.assign(A, { D: { addDays, diff, isIso, today, long, short, range, rangeLong, spanLong, MON, MON_S, MON_N, parts, ms }, F: { num, zl, usd, pct, group, plural, days }, esc, uid, clone, icon });
+  Object.assign(A, { D: { addDays, diff, isIso, today, long, short, dow, range, rangeLong, spanLong, MON, MON_S, MON_N, parts, ms }, F: { num, zl, usd, pct, group, plural, days }, esc, uid, clone, icon });
 })(window.Atlas);

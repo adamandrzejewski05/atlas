@@ -172,3 +172,12 @@ details summary{cursor:pointer;font-size:15.5px}details[open] summary{margin-bot
 @media(max-width:640px){.jar .two{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))}.jar .two .btn{padding:0 8px;white-space:normal}.jar{padding:19px 17px;min-width:0}.due b{font-size:15px}}
 @media(max-width:400px){.top{gap:8px}nav{gap:0}nav button{font-size:11px;padding:0 1px;letter-spacing:-.035em}.due .chip{display:none}}
 @media(max-width:350px){.seg.lg{display:flex}.seg.lg button{flex:1;padding:0 6px;justify-content:center;font-size:13px}.acts2 .btn{padding:0 8px;font-size:13.5px;gap:6px}nav button{font-size:9.8px}.jar .link{font-size:13px}}
+/* ważność lotów, godziny i oferty */
+.tier{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:22px 0 2px;padding-bottom:9px;border-bottom:1px solid var(--line)}.ch+.tier{margin-top:6px}.tier h3{display:flex;gap:9px;align-items:center}.tier>span{color:var(--mute);font-size:14.3px;text-align:right}
+.bell{display:inline-flex;vertical-align:-3px;margin-left:7px;color:var(--v)}.bell .ic{width:16px;height:16px}
+.fare .tag{flex:none}.fare .pr{min-width:104px}
+.dayh{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:700;margin:18px 0 2px}.dayh>span:last-child{margin-left:auto;font-weight:500;font-size:14px;color:var(--mute)}
+.offer{font-weight:400;color:inherit;text-decoration:none;padding:12px 0}.offer .pr small{font-weight:500;font-size:13.3px}.offer .pr small.ok{color:var(--ok)}.offer .ic{width:17px;height:17px;flex:none}
+.bar.two-tone{display:flex}.bar.two-tone i{flex:none}.bar.two-tone i:first-child:not(:last-child){border-radius:9px 0 0 9px}.jar .bar i.wait,.lg2 i.wait{border-radius:0 9px 9px 0;background:repeating-linear-gradient(135deg,#ffe09a 0 5px,#ffe09a80 5px 9px)}
+.lg2{display:flex;flex-wrap:wrap;gap:7px 20px;margin-top:13px;font-size:14.5px}.lg2 span{display:flex;align-items:center;gap:7px}.lg2 i{width:11px;height:11px;border-radius:4px;background:#a6f3df}.lg2 i.wait{border-radius:4px}.lg2 b{font-weight:600}
+@media(max-width:640px){.li.fare{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 11px}.li.fare .chip{grid-row:1/3}.li.fare .t{grid-row:1/3}.li.fare .pr{min-width:0;grid-column:3;grid-row:1}.li.fare .tag{grid-column:3;grid-row:2;justify-self:end}.li.fare>.ic{display:none}.tier{flex-wrap:wrap;gap:2px 12px}.tier>span{text-align:left}.li.offer>.ic{display:none}.offer .st{padding:3px 7px}}

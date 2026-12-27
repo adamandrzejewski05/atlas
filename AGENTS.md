@@ -46,5 +46,15 @@ Plan leży w `atlas-dane/plan.json`. Strona pobiera go przy otwarciu i co minut�
 - Brak wyniku nie może kasować wcześniejszej ceny ani udawać, że lotów nie ma.
 - Wynik ostatniego skanu każdej trasy jest w `plan.json`: `fares[].scan` (stan i odpowiedzi źródeł) oraz `fares[].quotes` (ceny).
 
+## Loty: ważność, termin zakupu, linki, powiadomienia
+- Pola opcjonalne w `fares[]`: `offers` (oferty z ostatniego skanu, do 5 na dzień), `prio` (A/B/C, wybór właściciela), `est` (szacunek, służy tylko do kolejności, nie pokazuj go jako ceny), `rt` (id rezerwacji powrotu = bilet w obie strony, jeden wiersz), `mark` i `markFor` (powiadomienie włączone i dla jakiej daty). W `quotes[]`: `level`, `below` (ocena Google) i `back` (data powrotu).
+- Ważność (`tier`): od 1000 zł A, od 500 zł B, niżej C. Powiadomienia tylko dla drogich i dla Rapa Nui, nie dla lotów po ok. 300 zł.
+- Daty w planie są ruchome, dopóki właściciel ich nie potwierdzi. Cena z lotu do 7 dni obok (`NEAR`) zostaje jako orientacyjna, a powiadomienie uznajemy za aktualne przy różnicy do 5 dni.
+- Nowe dni etapu wchodzą przed dzień z lotem lub transportem wylotowym (`resize`), żeby wylot jechał z końcem etapu.
+- Termin zakupu (`advice`): 133–50 dni przed lotem międzynarodowym, 57–22 przed krajowym. To średnie Google Flights, głównie z USA. Pisz „zwykle”, nigdy jako prognozę.
+- Powiadomienia e-mail wysyła Google („Monitoruj ceny” na koncie właściciela), a nie Atlas. Strona nie ma serwera.
+- Link do konkretnego lotu: Skyscanner `/config/{id}` albo `flightUrl()` z pola `segs`. Bez `segs` link otwiera listę lotów z danego dnia.
+- Skarbonka: `budget().total` = odłożone + do wypłaty (`due`). Od tej sumy liczy się „brakuje” i procent.
+
 ## Przed zapisaniem zmian
 `node tests/logika.cjs` musi przejść. Sprawdź wygląd przy szerokości 390 px i 1440 px. Po zmianie logiki dopisz test.

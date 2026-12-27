@@ -10,26 +10,30 @@ window.Atlas = window.Atlas || {};
   const iso = t => String(t || '').replace(' ', 'T'), day = t => iso(t).slice(0, 10);
   const mins = (a, b) => { const t = (Date.parse(iso(b)) - Date.parse(iso(a))) / 60000; return Number.isFinite(t) ? t : 0; };
   const maxOf = l => Math.max(0, ...l.map(x => +x || 0));
-  const pairs = s => s.flatMap(x => x.origin.split(',').flatMap(o => x.destination.split(',').map(d => ({ origin: o, destination: d, date: x.date, route: x.route }))));
+  const pairs = s => s.flatMap(x => x.origin.split(',').flatMap(o => x.destination.split(',').map(d => ({ origin: o, destination: d, date: x.date, back: x.back || '', route: x.route }))));
   // Dzieli skan na najwyżej kilka równoległych paczek, żeby długi skan zmieścił się w limicie czasu.
   const batches = s => { const size = Math.max(10, Math.ceil(pairs(s).length / 5)), out = []; let n = 0; s.forEach(x => { const k = pairs([x]).length; if (!out.length || n + k > size) { out.push([]); n = 0; } out[out.length - 1].push(x); n += k; }); return out; };
   const err = (r, kind, text, fb) => ({ kind, origin: codes(r.origin).length ? codes(r.origin) : fb.o, destination: codes(r.destination).length ? codes(r.destination) : fb.d, date: r.departureDate || fb.date || '', text: String(text || '') });
   const fromSearch = s => { const m = /([A-Z]{3,4})\s*[-–→]\s*([A-Z]{3,4})\D+(\d{4}-\d{2}-\d{2})/.exec(s || ''); return m ? { o: [m[1]], d: [m[2]], date: m[3] } : { o: [], d: [], date: '' }; };
 
+  // Odcinki lotu zapisane krótko: "HKG 2027-07-22 ICN KE2012|ICN 2027-07-22 UBN KE2043". Z nich powstaje link do tego jednego lotu.
+  const segs = l => { const x = l.map(s => [s.from, day(s.time), s.to, String(s.no || '').replace(/\s/g, '').toUpperCase()]); return x.length && x.every(s => /^[A-Z]{3}$/.test(s[0]) && A.D.isIso(s[1]) && /^[A-Z]{3}$/.test(s[2]) && /^[A-Z0-9]{2}\d{1,4}$/.test(s[3])) ? x.map(s => s.join(' ')).join('|') : ''; };
+  const ymd = d => d.slice(2).replace(/-/g, '');
+  const skyUrl = r => r.itineraryId && /^[A-Z]{3}$/.test(r.origin) && /^[A-Z]{3}$/.test(r.destination) && r.departureDate ? `https://www.skyscanner.pl/transport/loty/${r.origin.toLowerCase()}/${r.destination.toLowerCase()}/${ymd(r.departureDate)}/${r.returnDate ? ymd(r.returnDate) + '/' : ''}config/${encodeURIComponent(r.itineraryId)}?adultsv2=1&cabinclass=economy${r.returnDate ? '&rtn=1' : ''}` : r.searchUrl || '';
   // input(searches, ile) → lista uruchomień; cost(searches, ile) → najwyższy koszt w USD; parse(wiersze) → {offers, problems}
   const PROVIDERS = {
     skyscanner: {
       name: 'Skyscanner', parallel: 8, actor: 'XlvBBXQ2CqBO2VqEb' /* lergassy/skyscanner-flights-scraper */,
       cost: (s, n) => pairs(s).length * (0.004 + 0.0008 * n),
-      inputs: (s, n) => batches(s).map(b => ({ searches: b, body: { startUrls: pairs(b).map(p => ({ url: `https://www.skyscanner.net/transport/flights/${p.origin.toLowerCase()}/${p.destination.toLowerCase()}/${p.date.slice(2).replace(/-/g, '')}/?adultsv2=1&cabinclass=economy` })), mode: 'flights', adults: 1, cabinClass: 'economy', maxResultsPerSearch: n, sortBy: 'best', maxStops: '2', excludeSelfTransfer: true, maxAgentsPerFlight: 0, market: 'PL', currency: 'PLN', locale: 'en-GB', includeRunSummary: true } })),
+      inputs: (s, n) => batches(s).map(b => ({ searches: b, body: { startUrls: pairs(b).map(p => ({ url: `https://www.skyscanner.net/transport/flights/${p.origin.toLowerCase()}/${p.destination.toLowerCase()}/${ymd(p.date)}/${p.back ? ymd(p.back) + '/' : ''}?adultsv2=1&cabinclass=economy${p.back ? '&rtn=1' : ''}` })), mode: 'flights', adults: 1, cabinClass: 'economy', maxResultsPerSearch: n, sortBy: 'best', maxStops: '2', excludeSelfTransfer: true, maxAgentsPerFlight: 0, market: 'PL', currency: 'PLN', locale: 'en-GB', includeRunSummary: true } })),
       parse(rows) {
         const out = { offers: [], problems: [] };
         rows.forEach(r => {
           const fb = fromSearch(r.search);
           if (r.type === 'error') return out.problems.push(err(r, r.kind === 'no-results' ? 'empty' : 'error', r.error, fb));
           if (r.type !== 'flight' || !r.price || (r.currency && r.currency !== 'PLN')) return;
-          const leg = (r.legs || [])[0] || {}, lay = leg.layovers || [];
-          out.offers.push({ price: r.price, date: r.departureDate || fb.date || day(r.departAt), from: codes(r.origin)[0] || fb.o[0], to: codes(r.destination)[0] || fb.d[0], stops: r.stops ?? r.totalStops ?? lay.length, minutes: r.durationMinutes || 0, layover: maxOf(lay.map(l => l.minutes)), via: lay.map(l => l.airport && l.airport.code || l.airport).filter(Boolean).join(', '), changeAirport: lay.some(l => l.changeOfAirport), selfTransfer: !!(r.isSelfTransfer || r.isProtectedSelfTransfer || r.separateTickets), airline: list(r.airlines).join(', '), numbers: list(r.flightNumbers).join(', '), depart: iso(r.departAt), arrive: iso(r.arriveAt), bags: null, typicalLow: 0, url: r.searchUrl || '' });
+          const legs = r.legs || [], leg = legs[0] || {}, rt = r.returnDate || '', lay = rt ? legs.flatMap(l => l.layovers || []) : leg.layovers || [];
+          out.offers.push({ price: r.price, date: r.departureDate || fb.date || day(r.departAt), ...(rt ? { back: rt, backDepart: iso(r.returnDepartAt), backArrive: iso(r.returnArriveAt) } : {}), from: codes(r.origin)[0] || fb.o[0], to: codes(r.destination)[0] || fb.d[0], stops: rt ? Math.max(0, ...legs.map(l => +l.stops || 0)) : r.stops ?? r.totalStops ?? lay.length, minutes: rt ? leg.durationMinutes || 0 : r.durationMinutes || 0, layover: maxOf(lay.map(l => l.minutes)), via: [...new Set(lay.map(l => l.airport && l.airport.code || l.airport).filter(Boolean))].join(', '), changeAirport: lay.some(l => l.changeOfAirport), selfTransfer: !!(r.isSelfTransfer || r.isProtectedSelfTransfer || (r.separateTickets && !rt)), airline: list(r.airlines).join(', '), numbers: list(r.flightNumbers).join(', '), depart: iso(r.departAt), arrive: iso(r.arriveAt), bags: null, typicalLow: 0, segs: segs((leg.segments || []).map(s => ({ from: s.origin, to: s.destination, time: s.departAt, no: s.flightNumber }))), url: skyUrl(r) });
         });
         return out;
       }
@@ -46,7 +50,7 @@ window.Atlas = window.Atlas || {};
           if (!all.length) return out.problems.push({ kind: 'empty', origin: codes(q.departure_id), destination: codes(q.arrival_id), date: q.outbound_date || '', text: r.error || '' });
           all.forEach(f => {
             const seg = f.flights || [], a = seg[0], z = seg[seg.length - 1]; if (!f.price || !a) return; const lay = f.layovers || [];
-            out.offers.push({ price: f.price, date: q.outbound_date || day(a.departure_airport.time), from: a.departure_airport.id, to: z.arrival_airport.id, stops: seg.length - 1, minutes: f.total_duration || 0, layover: lay.length ? maxOf(lay.map(l => l.duration)) : maxOf(seg.slice(1).map((s, i) => mins(seg[i].arrival_airport.time, s.departure_airport.time))), via: seg.slice(1).map(s => s.departure_airport.id).join(', '), changeAirport: seg.slice(1).some((s, i) => s.departure_airport.id !== seg[i].arrival_airport.id), selfTransfer: false, airline: [...new Set(seg.map(s => s.airline))].join(', '), numbers: seg.map(s => s.flight_number).filter(Boolean).join(', '), depart: iso(a.departure_airport.time), arrive: iso(z.arrival_airport.time), bags: null, typicalLow: range[0] || 0, url: '' });
+            out.offers.push({ price: f.price, date: q.outbound_date || day(a.departure_airport.time), from: a.departure_airport.id, to: z.arrival_airport.id, stops: seg.length - 1, minutes: f.total_duration || 0, layover: lay.length ? maxOf(lay.map(l => l.duration)) : maxOf(seg.slice(1).map((s, i) => mins(seg[i].arrival_airport.time, s.departure_airport.time))), via: seg.slice(1).map(s => s.departure_airport.id).join(', '), changeAirport: seg.slice(1).some((s, i) => s.departure_airport.id !== seg[i].arrival_airport.id), selfTransfer: false, airline: [...new Set(seg.map(s => s.airline))].join(', '), numbers: seg.map(s => s.flight_number).filter(Boolean).join(', '), depart: iso(a.departure_airport.time), arrive: iso(z.arrival_airport.time), bags: null, typicalLow: range[0] || 0, level: ['low', 'typical', 'high'].includes((r.price_insights || {}).price_level) ? r.price_insights.price_level : '', segs: segs(seg.map(s => ({ from: s.departure_airport.id, to: s.arrival_airport.id, time: s.departure_airport.time, no: s.flight_number }))), url: '' });
           });
         });
         return out;
@@ -124,7 +128,7 @@ window.Atlas = window.Atlas || {};
     let left = searches.slice(), spent = 0, lastErr = null;
     for (const id of CHAIN) {
       if (!left.length) break; const pr = PROVIDERS[id], tick = () => onTick && onTick(Math.round((Date.now() - t0) / 1000), pr.name);
-      let part = left.slice(); while (part.length && pr.cost(part, n) > limit - spent + 1e-9) part.pop(); if (!part.length) continue;
+      let part = left.filter(s => !s.back || id === 'skyscanner'); /* loty w obie strony tylko ze Skyscannera */ while (part.length && pr.cost(part, n) > limit - spent + 1e-9) part.pop(); if (!part.length) continue;
       const jobs = pr.inputs(part, n), got = [], step = pr.parallel || 3; tick();
       // mały zapas dla Skyscannera, żeby skan nie urwał się na ostatnim locie; suma dalej mieści się w limicie
       const spare = !pr.parallel ? 0 : Math.max(0, Math.min(0.004, (limit - spent - pr.cost(part, n)) / jobs.length));

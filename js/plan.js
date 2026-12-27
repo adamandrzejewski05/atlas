@@ -28,9 +28,11 @@ window.Atlas = window.Atlas || {};
   // Zmienia długość etapu. Najpierw znikają dni puste i bez rezerwacji, licząc od końca.
   function resize(p, stage, n) {
     n = Math.max(1, Math.round(n));
-    while (stage.days.length < n) stage.days.push({ id: A.uid(), place: stage.name, note: '' });
+    // Nowe dni wchodzą przed dzień wylotu, żeby lot do następnego kraju przesunął się razem z końcem etapu.
+    while (stage.days.length < n) { const l = stage.days, z = l[l.length - 1]; l.splice(l.length > 1 && leaves(p, z.id) ? l.length - 1 : l.length, 0, { id: A.uid(), place: stage.name, note: '' }); }
     while (stage.days.length > n) stage.days.splice(dropIndex(p, stage.days), 1)[0];
   }
+  const leaves = (p, id) => p.bookings.some(b => b.day === id && (b.cat === 'Lot' || b.cat === 'Transport') && b.status !== 'Anulowane' && !confirmed(b));
   function dropIndex(p, list) {
     const linked = new Set(p.bookings.filter(b => b.status !== 'Anulowane').map(b => b.day));
     let best = 0, score = -1;
@@ -165,15 +167,16 @@ window.Atlas = window.Atlas || {};
   function budget(p) {
     const r2 = x => Math.round(x * 100) / 100, m = p.money, saved = r2(p.jar.entries.reduce((a, e) => a + e.amount, 0));
     const got = src => p.jar.entries.filter(e => e.source === src).reduce((a, e) => a + e.amount, 0);
-    const left = { gift: Math.max(0, m.gift - got('gift')), sales: Math.max(0, m.sales - got('sales')), work: Math.max(0, m.work * m.months - got('work')), extra: Math.max(0, m.extra * m.months - got('extra')) };
-    const forecast = r2(saved + left.gift + left.sales + left.work + left.extra);
+    const j = jobStats(p), due = p.translations.fx > 0 ? r2(j.dueRaw * p.translations.fx) : 0, total = r2(saved + due); // do wypłaty: zarobione, jeszcze nie na koncie
+    const left = { gift: Math.max(0, m.gift - got('gift')), sales: Math.max(0, m.sales - got('sales')), work: r2(Math.max(0, m.work * m.months - got('work') - due)), extra: Math.max(0, m.extra * m.months - got('extra')) };
+    const forecast = r2(total + left.gift + left.sales + left.work + left.extra);
     const live = p.bookings.filter(b => b.status !== 'Anulowane'), price = b => b.price === '' ? 0 : +b.price;
     const paid = r2(live.filter(b => b.status === 'Opłacone').reduce((a, b) => a + price(b), 0));
     const unpaid = r2(live.filter(b => b.status !== 'Opłacone').reduce((a, b) => a + price(b), 0));
     const mt = p.bookings.find(b => b.id === MATCH), reserve = mt && (mt.price !== '' || mt.status === 'Anulowane') ? 0 : m.reserve;
     const cats = {}; A.Store.CATS.forEach(c => cats[c] = r2(live.filter(b => b.cat === c).reduce((a, b) => a + price(b), 0)));
-    const goal = p.jar.goal, missing = Math.max(0, r2(goal - saved)), toGo = D.diff(D.today(), p.start);
-    return { saved, goal, missing, percent: goal > 0 ? Math.min(100, saved / goal * 100) : 0, weekly: toGo > 0 && missing > 0 ? Math.ceil(missing / (toGo / 7)) : 0, left, forecast, over: r2(forecast - goal), paid, unpaid, free: r2(saved - paid), reserve, after: r2(forecast - paid - unpaid - reserve), cats, sum: r2(paid + unpaid), noPrice: live.filter(b => b.price === '').length };
+    const goal = p.jar.goal, missing = Math.max(0, r2(goal - total)), toGo = D.diff(D.today(), p.start);
+    return { saved, due, total, goal, missing, percent: goal > 0 ? Math.min(100, total / goal * 100) : 0, savedPercent: goal > 0 ? Math.min(100, saved / goal * 100) : 0, weekly: toGo > 0 && missing > 0 ? Math.ceil(missing / (toGo / 7)) : 0, left, forecast, over: r2(forecast - goal), paid, unpaid, free: r2(total - paid), freeNow: r2(saved - paid), reserve, after: r2(forecast - paid - unpaid - reserve), cats, sum: r2(paid + unpaid), noPrice: live.filter(b => b.price === '').length };
   }
   const jobUsd = j => Math.round(j.words * j.rate / 10) / 100;
   function jobStats(p) {

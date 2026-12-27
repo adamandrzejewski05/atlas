@@ -37,7 +37,7 @@ window.Atlas = window.Atlas || {};
     p.jar = { ...jar, goal: n(jar.goal), entries: entries.map(e => ({ ...e, id: s(e.id) || A.uid(), label: s(e.label), date: s(e.date), amount: n(e.amount), source: s(e.source) || 'other', job: s(e.job) })) };
     const t = p.translations || {};
     p.translations = { ...t, rate: n(t.rate), fx: t.fx === '' || t.fx == null ? '' : n(t.fx), items: (t.items || []).map(j => ({ ...j, id: s(j.id) || A.uid(), title: s(j.title), words: n(j.words), rate: n(j.rate), begin: s(j.begin), end: s(j.end), state: JOB_STATES[j.state] ? j.state : 'done', note: s(j.note) })) };
-    p.fares = (p.fares || []).map(f => ({ ...f, id: s(f.id), title: s(f.title), from: s(f.from), to: s(f.to), limit: n(f.limit), direct: !!f.direct, mark: f.mark || '', quotes: Array.isArray(f.quotes) ? f.quotes : [] }));
+    p.fares = (p.fares || []).map(f => ({ ...f, id: s(f.id), title: s(f.title), from: s(f.from), to: s(f.to), limit: n(f.limit), direct: !!f.direct, mark: f.mark || '', quotes: Array.isArray(f.quotes) ? f.quotes : [], ...(f.offers ? { offers: Array.isArray(f.offers) ? f.offers.filter(o => o && o.id && A.D.isIso(o.flight) && A.D.isIso(o.seen)) : [] } : {}) }));
     p.names = { ...(p.names || {}) };
     if (!p.window || !A.D.isIso(p.window.from) || !A.D.isIso(p.window.to)) { const from = A.D.addDays(p.start, -3); p.window = { from, to: A.D.addDays(from, 93) }; }
     p.planner = p.planner || {};
