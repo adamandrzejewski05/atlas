@@ -41,6 +41,7 @@ window.Atlas = window.Atlas || {};
     p.names = { ...(p.names || {}) };
     if (!p.window || !A.D.isIso(p.window.from) || !A.D.isIso(p.window.to)) { const from = A.D.addDays(p.start, -3); p.window = { from, to: A.D.addDays(from, 93) }; }
     p.planner = p.planner || {};
+    A.Plan.reschedule(p);
     syncSaved(p);
     return p;
   }

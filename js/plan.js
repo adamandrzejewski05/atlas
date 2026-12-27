@@ -63,27 +63,32 @@ window.Atlas = window.Atlas || {};
   const mongoliaFirst = p => { const m = p.stages.findIndex(s => s.id === 'mn'), c = p.stages.findIndex(s => s.id === 'cn'); return m >= 0 && c >= 0 && m < c; };
   // Zmienia kolejność Chiny/Hongkong/Mongolia i poprawia trzy loty, których to dotyczy.
   function setMongoliaFirst(p, on) {
-    if (on === mongoliaFirst(p)) return 0;
+    if (on === mongoliaFirst(p) || !asiaSwappable(p)) return 0;
     const mi = p.stages.findIndex(s => s.id === 'mn'), mn = p.stages.splice(mi, 1)[0];
     const ci = p.stages.findIndex(s => s.id === 'cn');
     if (on) p.stages.splice(ci, 0, mn);
     else { const hi = p.stages.findIndex(s => s.id === 'hk'); p.stages.splice((hi === ci + 1 ? hi : ci) + 1, 0, mn); }
-    const names = on ? { b3: 'Kilimandżaro – Ułan Bator', b5: 'Ułan Bator – Chiny', b7: 'Hongkong – Tajlandia' } : { b3: 'Kilimandżaro – Chiny', b5: 'Hongkong – Ułan Bator', b7: 'Ułan Bator – Tajlandia' };
-    const st = id => p.stages.find(s => s.id === id), was = new Set(['Kilimandżaro – Chiny', 'Hongkong – Ułan Bator', 'Ułan Bator – Tajlandia', 'Kilimandżaro – Ułan Bator', 'Ułan Bator – Chiny', 'Hongkong – Tajlandia']);
-    p.stages.forEach(s => s.days.forEach(d => {
-      if (!was.has(d.place)) return;
-      if (s.id === 'tz') d.place = names.b3;
-      else if (s.id === 'mn') d.place = on ? 'Kilimandżaro – Ułan Bator' : names.b5;
-      else if (s.id === 'th') d.place = names.b7;
-      else if (s.id === 'cn') d.place = names.b5;
-    }));
-    let changed = 0;
+    const st = id => p.stages.find(s => s.id === id);
+    const first = p.bookings.find(b => b.id === 'b3');
+    const origin = first && /^(Tanzania|Dar es Salaam|Zanzibar) – /.test(first.title) ? first.title.split(' – ')[0] : 'Kilimandżaro';
+    const names = on ? { b3: origin + ' – Ułan Bator', b5: 'Ułan Bator – Chiny', b7: 'Hongkong – Tajlandia' }
+      : { b3: origin + ' – Chiny', b5: 'Hongkong – Ułan Bator', b7: 'Ułan Bator – Tajlandia' };
+    const known = { b3: /^(Kilimandżaro|Tanzania|Dar es Salaam|Zanzibar) – (Chiny|Ułan Bator)$/, b5: /^(Hongkong – Ułan Bator|Ułan Bator – Chiny)$/, b7: /^(Hongkong|Ułan Bator) – Tajlandia$/ };
+    const changedIds = new Set();
     p.bookings.forEach(b => {
-      if (!names[b.id] || confirmed(b) || !was.has(b.title)) return;
-      b.title = names[b.id]; b.price = ''; b.note = 'Zmieniona kolejność w Azji. Sprawdź trasę i godziny.'; changed++;
-      if (b.id === 'b5') { const target = st(on ? 'cn' : 'mn'); if (target) b.day = target.days[0].id; }
+      if (!Object.hasOwn(known, b.id) || confirmed(b) || b.status === 'Anulowane' || !known[b.id].test(b.title)) return;
+      const d = rawDay(p, b.day);
+      if (b.id === 'b5' && b.day) {
+        const target = st(on ? 'cn' : 'mn').days[0];
+        if (d && known.b5.test(d.place)) d.place = on ? names.b3 : st('cn').name;
+        b.day = target.id;
+        if (target.place === names.b3 || known.b3.test(target.place) || known.b5.test(target.place)) target.place = names.b5;
+      } else if (d && known[b.id].test(d.place)) d.place = names[b.id];
+      b.title = names[b.id]; b.price = ''; b.note = 'Zmieniona kolejność w Azji. Sprawdź trasę i godziny.';
+      changedIds.add(b.id);
     });
-    p.fares = p.fares.filter(f => !['b3', 'b5', 'b7'].includes(f.id));
+    p.fares = p.fares.filter(f => !changedIds.has(f.id));
+    const changed = changedIds.size;
     return changed;
   }
 

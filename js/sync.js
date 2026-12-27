@@ -91,14 +91,26 @@ window.Atlas = window.Atlas || {};
     S.busy = false; S.status();
   }
   async function once() {
-    const c = cfg(), rem = await read(c), b = base(); if (!cfg()) return; // odłączono w trakcie
+    const c = cfg(); if (!c) return;
+    const linked = () => { const cur = cfg(); return cur && cur.repo === c.repo && cur.token === c.token; };
+    const rem = await read(c), b = base(); if (!linked()) return;
+    // Po utracie lub uszkodzeniu pamięci lokalnej nie wolno wysłać pustego planu.
+    if (!A.Store.plan) {
+      if (!rem) throw new SyncError('Brak planu na urządzeniu i na GitHubie. Wczytaj kopię.', 'broken');
+      S.apply(rem.plan); setBase(rem.plan); setCfg({ sha: rem.sha, force: false });
+      return;
+    }
+    if (rem && !c.force && !b) {
+      if (!same(A.Store.plan, rem.plan)) throw new SyncError('Brak wspólnej kopii. Połącz ponownie i wybierz właściwy plan.', 'broken');
+      setBase(rem.plan); setCfg({ sha: rem.sha }); return;
+    }
     if (rem && !c.force && rem.sha !== c.sha) {
-      const mine = A.Store.plan, clean = !mine || (b && same(mine, b)), next = clean ? rem.plan : mergePlans(b || rem.plan, mine, rem.plan);
-      if (mine && !same(next, mine)) { if (!S.canApply()) return void setTimeout(() => S.changed(), 1500); S.apply(next); if (!clean) S.merged(); } else if (!mine) S.apply(next);
+      const mine = A.Store.plan, clean = same(mine, b), next = clean ? rem.plan : mergePlans(b, mine, rem.plan);
+      if (!same(next, mine)) { if (!S.canApply()) return void setTimeout(() => S.changed(), 1500); S.apply(next); if (!clean) S.merged(); }
       setBase(rem.plan); setCfg({ sha: rem.sha });
     }
-    const snap = A.clone(A.Store.plan); if (rem && !c.force && same(snap, base())) return;
-    const sha = await write(c, snap, rem ? rem.sha : ''); if (!cfg()) return; setBase(snap); setCfg({ sha, force: false });
+    const snap = A.Store.normalize(A.Store.plan); if (rem && !c.force && same(snap, base())) return;
+    const sha = await write(c, snap, rem ? rem.sha : ''); if (!linked()) return; setBase(snap); setCfg({ sha, force: false });
   }
   A.Sync = S;
 })(window.Atlas);

@@ -74,4 +74,95 @@ T('synchronizacja: zmiany z dwóch urządzeń się łączą', () => {
 });
 T('synchronizacja: sporne pole i usunięcie kontra edycja', () => { const M = Sync.merge; assert.deepEqual(M({ a: 1 }, { a: 2 }, { a: 3 }), { a: 2 }); assert.deepEqual(M([{ id: 'x', v: 1 }], [], [{ id: 'x', v: 2 }]), [{ id: 'x', v: 2 }]); assert.deepEqual(M([{ id: 'x', v: 1 }], [], [{ id: 'x', v: 1 }]), []); });
 T('duży skan w paczkach', () => { const l = Array.from({ length: 24 }, (_, i) => ({ route: 'r' + i, origin: 'BKK,DMK', destination: 'SIN', date: '2030-01-01' })), j = Apify.PROVIDERS.skyscanner.inputs(l, 6); assert(j.length > 1 && j.length <= 6); assert.equal(j.reduce((a, x) => a + x.body.startUrls.length, 0), 48); });
-console.log(n + ' testów zaliczonych');
+T('po przesunięciu etapu zmienia się data zapytania, a sąsiednia cena jest orientacyjna', () => {
+  const p = plan(), old = Fares.routes(p)[0], asked = Fares.searches([old], 'plan');
+  const f = Fares.cfgOf(p, old);
+  f.limit = 900;
+  f.quotes.push({ id: 'q', flight: old.date, date: D.today(), from: 'HKG', to: 'SIN', price: 600, level: 'low' });
+  Plan.resize(p, p.stages[0], 4);
+  const r = Fares.routes(p)[0], date = D.addDays(old.date, 1);
+  assert.equal(r.date, date); assert.equal(Store.normalize(p).bookings[0].date, date);
+  assert.equal(Fares.searches([r], 'plan')[0].date, date);
+  assert(r.approx && !r.good); assert.notEqual(Fares.advice(r).state, 'buy'); assert(!Fares.advice(r).google);
+  Fares.applyScan(p, [r], asked, { offers: [], problems: [] }, 'test');
+  assert(!f.scan); // stary skan zakończony po zmianie planu
+  f.offers = [{ ...f.quotes[0], id: 'o', flight: date, seen: D.today(), price: 800, stops: 0 }];
+  const moved = Fares.routes(p)[0];
+  assert.equal(moved.last.price, 800); assert(!moved.approx);
+  p.bookings[0].day = ''; assert.equal(Fares.routes(p)[0].date, old.date);
+  p.bookings[0].day = 'sg0'; p.bookings[0].status = 'Opłacone'; assert.equal(Fares.routes(p)[0].date, old.date);
+});
+T('po zmianie lotnisk ceny zostają tylko w historii', () => {
+  const p = plan(), r = Fares.routes(p)[0], f = Fares.cfgOf(p, r);
+  const q = { id: 'q', date: D.today(), flight: r.date, from: 'HKG', to: 'SIN', price: 100, stops: 0 };
+  Object.assign(f, { from: 'WAW', to: 'MAD', only: true, quotes: [q], offers: [{ ...q, seen: q.date }] });
+  const a = Fares.routes(p)[0];
+  assert.equal(a.state, 'stale'); assert(!a.last); assert.equal(a.quotes.length, 1);
+  assert.deepEqual(Fares.offers(a), []); assert.deepEqual(a.pair, ['WAW', 'MAD']);
+});
+T('powrót przesunięty niezależnie od wylotu wymaga osobnego odczytu', () => {
+  const p = plan(), out = Fares.routes(p)[0], f = Fares.cfgOf(p, out);
+  f.rt = 'return';
+  p.bookings.push({ id: f.rt, title: 'Singapur – Hongkong', cat: 'Lot', date: D.addDays(out.date, 2), day: 'sg2' });
+  const q = { id: 'q', flight: out.date, back: p.bookings[2].date, date: D.today(), price: 600, stops: 0 };
+  f.quotes = [q]; f.offers = [{ ...q, seen: q.date }];
+  assert.equal(Fares.routes(p)[0].state, 'price');
+  Plan.resize(p, p.stages[1], 4); Plan.reschedule(p);
+  const r = Fares.routes(p)[0];
+  assert.equal(r.state, 'stale'); assert(!Fares.offers(r).length);
+  assert.equal(Fares.searches([r], 'plan')[0].back, D.addDays(q.back, 1));
+});
+T('Tanna zachowuje wpisy ręczne i nie trafia do wyszukiwarek', () => {
+  const p = plan(); p.bookings[0].title = 'Port Vila – Tanna';
+  const f = Fares.cfgOf(p, Fares.routes(p)[0]); f.quotes.push({ id: 'q', price: 200, flight: p.bookings[0].date, date: D.today() });
+  const rs = Fares.routes(p); assert.equal(rs[0].last.price, 200);
+  for (const dates of ['plan', 'near', 'all']) assert.deepEqual(Fares.searches(rs, dates), []);
+});
+T('zmiana kolejności w Azji przelicza trzy trasy i obydwa lotniska Tanzanii', () => {
+  const p = plan(); p.stages = ['tz', 'cn', 'hk', 'mn', 'th'].map(id => stage(id, id, 1, 1, 3));
+  p.bookings = [['b3', 'tz2', 'Tanzania – Chiny'], ['b5', 'mn0', 'Hongkong – Ułan Bator'], ['b7', 'th0', 'Ułan Bator – Tajlandia']]
+    .map(([id, day, title]) => ({ id, day, title, cat: 'Lot', status: 'W planie' }));
+  Plan.reschedule(p);
+  const swap = (p, mongolia) => Plan.solve(p, { mongolia, rows: p.stages.map(s => Plan.plannerRow(p, s)), priority: 'length' });
+  const x = swap(p, true); assert.equal(x.swapped, 3);
+  assert.deepEqual(Fares.routes(x.plan).map(r => r.pair), [['JRO','UBN'], ['UBN','SZX'], ['HKG','BKK']]);
+  assert.deepEqual(Fares.routes(x.plan)[0].from, ['JRO', 'DAR']);
+  assert.deepEqual(Fares.routes(swap(x.plan, false).plan).map(r => r.pair), Fares.routes(p).map(r => r.pair));
+});
+
+// Wszystkie odpowiedzi poniżej są lokalne. Testy nie wywołują usług zewnętrznych.
+async function integration() {
+  const fetchBefore = global.fetch;
+  try {
+    let writes = 0;
+    const remote = plan(), cfg = { repo: 'test/offline', token: 'test' };
+    global.fetch = async (_, opt) => {
+      if (opt.method === 'PUT') writes++;
+      return { ok: true, json: async () => ({ sha: 'a', content: Buffer.from(JSON.stringify(remote)).toString('base64') }) };
+    };
+    Sync.apply = p => { Store.plan = p; };
+    await Sync.link(cfg, 'github', { plan: remote, sha: 'a' });
+    Store.plan = null; await Sync.now();
+    assert(!Sync.error); assert.deepEqual(Store.plan, remote); assert.equal(writes, 0);
+    Sync.unlink(); n++; console.log('ok  utrata lokalnego planu przy tej samej wersji na GitHubie');
+
+    Apify.saveSettings({ token: 'test' });
+    for (const known of [true, false]) {
+      for (const count of [1, 32, 99]) {
+        let reserved = 0;
+        global.fetch = async (url, opts) => {
+          const cap = Number(new URL(url).searchParams.get('maxTotalChargeUsd'));
+          reserved += cap;
+          const data = { status: 'FAILED', id: 'run', defaultDatasetId: 'data', ...(known ? { usageTotalUsd: cap } : {}) };
+          return { ok: true, json: async () => opts.method === 'POST' ? { data } : [] };
+        };
+        const searches = Array.from({ length: count }, (_, i) => ({ ...S1[0], route: String(i) }));
+        const result = await Apify.scan(searches, 6);
+        assert(reserved > 0 && reserved <= Apify.estimate(searches, 6).max + 1e-8);
+        if (known) assert(Math.abs(result.cost - reserved) < 1e-8); else assert(result.uncertain);
+      }
+    }
+    n++; console.log('ok  nieudane i nierozliczone skany nie przekraczają limitu');
+  } finally { global.fetch = fetchBefore; }
+}
+integration().then(() => console.log(n + ' testów zaliczonych')).catch(e => { console.error(e); process.exitCode = 1; });

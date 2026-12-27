@@ -118,32 +118,52 @@ window.Atlas = window.Atlas || {};
       tick(); await sleep(3000); run = (await call('/actor-runs/' + run.id)).data;
     }
     const res = pr.parse(await items(run.defaultDatasetId));
-    if (run.status !== 'SUCCEEDED' && !res.offers.length) throw new ApifyError('Źródło przerwało pracę (' + run.status + ').', false);
-    return { ...res, id: run.id, cost: run.usageTotalUsd || 0 };
+    if (run.status !== 'SUCCEEDED' && !res.offers.length) {
+      const error = new ApifyError('Źródło przerwało pracę (' + run.status + ').', false);
+      error.cost = run.usageTotalUsd; throw error;
+    }
+    return { ...res, id: run.id, cost: run.usageTotalUsd };
   }
   // PŁATNE. Wywołuje to tylko okno „Sprawdź ceny” po potwierdzeniu kosztu.
   // Trasy bez żadnego lotu idą do kolejnego źródła, dopóki starcza zatwierdzonego budżetu.
   async function scan(searches, n, onTick) {
     const t0 = Date.now(), limit = estimate(searches, n).max, out = { offers: [], problems: [], run: '', cost: 0, sources: [], at: new Date().toISOString() };
-    let left = searches.slice(), spent = 0, lastErr = null;
+    // Apify przyjmuje limit do czterech miejsc. Rezerwujemy go przed wysłaniem
+    // zapytania i oddajemy tylko potwierdzoną, niewykorzystaną część.
+    const units = x => Math.ceil(x * 10000 - 1e-8);
+    let left = searches.slice(), remaining = units(limit);
+    function settle(cap, cost) {
+      if (!Number.isFinite(cost) || cost < 0) { out.uncertain = true; return; }
+      remaining += cap - units(cost); out.cost += cost;
+    }
     for (const id of CHAIN) {
       if (!left.length) break; const pr = PROVIDERS[id], tick = () => onTick && onTick(Math.round((Date.now() - t0) / 1000), pr.name);
-      let part = left.filter(s => !s.back || id === 'skyscanner'); /* loty w obie strony tylko ze Skyscannera */ while (part.length && pr.cost(part, n) > limit - spent + 1e-9) part.pop(); if (!part.length) continue;
+      let part = left.filter(s => !s.back || id === 'skyscanner'); /* loty w obie strony tylko ze Skyscannera */ while (part.length && units(pr.cost(part, n)) > remaining) part.pop(); if (!part.length) continue;
       const jobs = pr.inputs(part, n), got = [], step = pr.parallel || 3; tick();
       // mały zapas dla Skyscannera, żeby skan nie urwał się na ostatnim locie; suma dalej mieści się w limicie
-      const spare = !pr.parallel ? 0 : Math.max(0, Math.min(0.004, (limit - spent - pr.cost(part, n)) / jobs.length));
+      const spare = !pr.parallel ? 0 : Math.max(0, Math.min(40, Math.floor((remaining - units(pr.cost(part, n))) / jobs.length)));
       for (let i = 0; i < jobs.length; i += step) await Promise.all(jobs.slice(i, i + step).map(async j => {
-        const max = pr.cost(j.searches, n) + spare;
-        try { const r = await runOne(pr, j.body, max, tick); r.offers.forEach(o => { o.source = pr.name; }); got.push(r); spent += Math.max(r.cost, r.offers.length ? Math.min(max, r.cost || max) : 0); if (!out.run) out.run = r.id; }
-        catch (e) { if (e.fatal) throw e; lastErr = e; spent += max * 0.3; j.searches.forEach(s => got.push({ offers: [], problems: [{ kind: 'error', origin: s.origin.split(','), destination: s.destination.split(','), date: s.date, text: e.message }], cost: 0 })); }
+        const cap = units(pr.cost(j.searches, n)) + spare;
+        if (cap > remaining) return;
+        remaining -= cap;
+        try {
+          const r = await runOne(pr, j.body, cap / 10000, tick);
+          settle(cap, r.cost);
+          r.offers.forEach(o => { o.source = pr.name; }); got.push(r);
+          if (!out.run) out.run = r.id;
+        } catch (e) {
+          if (e.fatal) throw e;
+          settle(cap, e.cost);
+          j.searches.forEach(s => got.push({ offers: [], problems: [{ kind: 'error', origin: s.origin.split(','), destination: s.destination.split(','), date: s.date, text: e.message }] }));
+        }
       }));
-      const offers = got.flatMap(r => r.offers); out.offers.push(...offers); out.cost += got.reduce((a, r) => a + r.cost, 0);
+      const offers = got.flatMap(r => r.offers); out.offers.push(...offers);
       got.forEach(r => r.problems.forEach(p => out.problems.push({ ...p, text: pr.name + (p.text ? ': ' + p.text : '') })));
-      const hit = s => offers.some(o => o.date === s.date && s.origin.split(',').includes(o.from) && s.destination.split(',').includes(o.to));
+      const hit = s => offers.some(o => o.date === s.date && (o.back || '') === (s.back || '') && s.origin.split(',').includes(o.from) && s.destination.split(',').includes(o.to));
       const found = new Set(searches.filter(hit).map(s => s.route)); out.sources.push({ name: pr.name, asked: part.length, found: part.filter(hit).length });
       left = left.filter(s => !found.has(s.route));
     }
-    if (!out.offers.length && lastErr && out.problems.every(p => p.kind === 'error') && !out.sources.length) throw lastErr;
+    out.cost = Math.round(out.cost * 1e6) / 1e6;
     return out;
   }
   // Bezpłatne: wczytuje ostatni skan, w którym były ceny (także ze starego Atlasu).
