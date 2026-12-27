@@ -40,10 +40,11 @@ Plan leży w `atlas-dane/plan.json`. Strona pobiera go przy otwarciu i co minut�
 - stan skarbonki to suma `jar.entries`; nie poprawiaj samego `money.saved`.
 
 ## Ceny lotów: co już wiadomo
-- Stary dostawca (Laptime) czytał stronę Google, zanim doszły późniejsze wyniki. Dlatego gubił np. HKG→UBN, BNE→VLI, VLI→AKL, mimo że Google je pokazuje. Filtry bagażu i przesiadek nie były przyczyną.
-- Domyślny dostawca to teraz Lergassy. Gdy pierwszy prawdziwy skan się uda, ustaw mu `tested: true` w `js/apify.js`.
+- Roboty czytające Google bywają odrzucane. Laptime (stary Atlas) i lergassy/google-flights-scraper nie zwróciły HKG→UBN, choć Google pokazuje tam loty (27.12.2026). Filtry nie były przyczyną. Nie wracaj do jednego takiego źródła.
+- Teraz działa łańcuch w `js/apify.js` (`CHAIN`): Skyscanner → Google Flights (johnvc) → KAYAK. Dalej idą tylko trasy bez żadnego lotu, w granicach budżetu zatwierdzonego przez właściciela.
 - Loty na Tannę (TAH) nie są widoczne w Google. Cenę wpisuje się ręcznie.
 - Brak wyniku nie może kasować wcześniejszej ceny ani udawać, że lotów nie ma.
+- Wynik ostatniego skanu każdej trasy jest w `plan.json`: `fares[].scan` (stan i odpowiedzi źródeł) oraz `fares[].quotes` (ceny).
 
 ## Przed zapisaniem zmian
 `node tests/logika.cjs` musi przejść. Sprawdź wygląd przy szerokości 390 px i 1440 px. Po zmianie logiki dopisz test.

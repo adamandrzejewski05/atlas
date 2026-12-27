@@ -15,7 +15,21 @@ T('wybór lotu: przesiadka musi się opłacać', () => { const o = (price, stops
 T('pusty skan nie kasuje cen', () => { const p = plan(), of = [{ price: 900, date: '2030-03-05', from: 'HKG', to: 'SIN', stops: 0, minutes: 240, layover: 0, airline: 'X', numbers: '' }]; Fares.applyScan(p, Fares.routes(p), null, { offers: of, problems: [], run: '1', at: '2029-12-01T00:00:00Z' }, 't'); Fares.applyScan(p, Fares.routes(p), [{ route: 'l1' }], { offers: [], problems: [], run: '2' }, 't'); const r = Fares.routes(p)[0]; assert.equal(r.state, 'price'); assert.equal(r.last.price, 900); assert.equal(r.scan.state, 'empty'); });
 T('planer trzyma się granic', () => { const p = plan(), rows = p.stages.map(s => Plan.plannerRow(p, s)); const r = Plan.solve(p, { start: '', priority: 'length', rows, mongolia: false }); assert(r.ok); assert.equal(r.changes.length, 0); });
 T('kopia: nieznane pola przeżywają', () => { const p = plan(); p.nowePole = { a: 1 }; assert.deepEqual(Store.normalize(JSON.parse(JSON.stringify(p))).nowePole, { a: 1 }); });
-T('koszt skanu', () => { assert.equal(Apify.cap(0.006), 0.01); assert.equal(Apify.cap(0.15), 0.17); });
+const S1 = [{ route: 'l1', origin: 'HKG', destination: 'UBN', date: '2027-07-22' }];
+T('koszt skanu', () => { const e = Apify.estimate(S1, 6); assert.equal(e.usual, 0.01); assert.equal(e.max, 0.06); assert.deepEqual(Apify.estimate([], 6), { usual: 0.01, max: 0.01 }); });
+T('źródła: zapytania', () => {
+  const P = Apify.PROVIDERS, two = [{ ...S1[0], origin: 'BKK,DMK' }]; assert.deepEqual(P.skyscanner.inputs(two, 6)[0].body.startUrls.map(x => x.url.slice(45, 60)), ['bkk/ubn/270722/', 'dmk/ubn/270722/']);
+  assert.equal(P.google.inputs(two, 6)[0].body.departure_id, 'BKK,DMK'); assert.equal(P.kayak.inputs(two, 6)[0].body.routes.length, 2);
+});
+T('źródła: odczyt odpowiedzi', () => {
+  const P = Apify.PROVIDERS, sky = P.skyscanner.parse([{ type: 'flight', origin: 'HKG', destination: 'UBN', departureDate: '2027-07-22', price: 1700.4, currency: 'PLN', stops: 1, durationMinutes: 500, departAt: '2027-07-22T08:00:00', arriveAt: '2027-07-22T16:00:00', airlines: ['Air China'], flightNumbers: ['CA1', 'CA2'], legs: [{ layovers: [{ airport: 'PEK', minutes: 95, changeOfAirport: false }] }] }, { type: 'error', kind: 'no-results', search: 'HKG-UBN 2027-07-23', error: 'x' }, { type: 'notice', notice: 'y' }]);
+  assert.deepEqual([sky.offers[0].from, sky.offers[0].to, sky.offers[0].layover, sky.offers[0].via, sky.offers[0].stops], ['HKG', 'UBN', 95, 'PEK', 1]); assert.deepEqual(sky.problems, [{ kind: 'empty', origin: ['HKG'], destination: ['UBN'], date: '2027-07-23', text: 'x' }]);
+  const seg = (a, b, t1, t2) => ({ departure_airport: { id: a, time: t1 }, arrival_airport: { id: b, time: t2 }, airline: 'MIAT', flight_number: 'OM 1' });
+  const g = P.google.parse([{ search_parameters: { departure_id: 'HKG', arrival_id: 'UBN', outbound_date: '2027-07-22' }, best_flights: [{ price: 1713, total_duration: 285, flights: [seg('HKG', 'UBN', '2027-07-22 14:00', '2027-07-22 18:45')] }], other_flights: [{ price: 900, total_duration: 900, flights: [seg('HKG', 'PVG', '2027-07-22 08:00', '2027-07-22 10:00'), seg('SHA', 'UBN', '2027-07-22 15:00', '2027-07-22 18:00')] }], price_insights: { typical_price_range: [1500, 2000] } }]);
+  assert.equal(g.offers[0].stops, 0); assert.equal(g.offers[0].typicalLow, 1500); assert.equal(g.offers[1].layover, 300); assert(g.offers[1].changeAirport); assert.equal(Fares.pick(g.offers).best.price, 1713);
+  const k = P.kayak.parse([{ price: 1800, currency: 'PLN', origin: 'HKG', destination: 'UBN', departAt: '2027-07-22T14:00', arriveAt: '2027-07-22T18:45', stops: 0, layovers: [], airlines: ['MIAT'], flightNumbers: ['OM298'], checkedBag: { status: 'FEE' } }, { type: 'error', origin: 'HKG', destination: 'UBN', error: 'Bot check' }]);
+  assert.equal(k.offers[0].date, '2027-07-22'); assert.equal(k.offers[0].bags, 0); assert.equal(k.problems[0].kind, 'error');
+});
 T('synchronizacja: zmiany z dwóch urządzeń się łączą', () => {
   const b = plan(), l = JSON.parse(JSON.stringify(b)), r = JSON.parse(JSON.stringify(b));
   l.jar.entries.push({ id: 'l', label: '', date: '', amount: 50, source: 'other', job: '' }); r.jar.entries.push({ id: 'r', label: '', date: '', amount: 70, source: 'other', job: '' });

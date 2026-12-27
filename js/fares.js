@@ -106,8 +106,8 @@ window.Atlas = window.Atlas || {};
     if (r.unknown) { state = 'unknown'; text = 'Podaj lotniska'; }
     else if (last && !old) { state = 'price'; text = A.F.zl(last.price); }
     else if (scan && scan.state === 'filtered') { state = 'filtered'; text = 'Tylko niewygodne loty'; }
-    else if (scan && scan.state === 'empty') { state = 'empty'; text = 'Skan nic nie znalazł'; }
-    else if (scan && scan.state === 'error') { state = 'error'; text = 'Błąd wyszukiwania'; }
+    else if (scan && scan.state === 'empty') { state = 'empty'; text = 'Nic nie znaleziono'; }
+    else if (scan && scan.state === 'error') { state = 'error'; text = 'Źródła nie odpowiedziały'; }
     else if (last && old) { state = 'stale'; text = 'Cena z innej daty'; }
     return { state, text, last, quotes, scan, good: state === 'price' && isGood(c, last) };
   }
@@ -137,13 +137,13 @@ window.Atlas = window.Atlas || {};
       const f = cfgOf(p, r), { best, cheapest } = pick(mine, f.direct), had = f.quotes.length > 0;
       if (best) {
         const same = f.quotes.find(q => q.auto && q.date === day && q.run === res.run);
-        if (!same) f.quotes.unshift({ id: A.uid(), price: best.price, date: day, note: best.airline + (best.numbers ? ' · ' + best.numbers : ''), auto: true, run: res.run || '', flight: best.date, from: best.from, to: best.to, stops: best.stops, minutes: best.minutes, layover: best.layover, via: best.via, depart: best.depart, arrive: best.arrive, bags: best.bags, typicalLow: best.typicalLow, url: best.url });
+        if (!same) f.quotes.unshift({ id: A.uid(), price: best.price, date: day, note: best.airline + (best.numbers ? ' · ' + best.numbers : ''), auto: true, run: res.run || '', flight: best.date, from: best.from, to: best.to, stops: best.stops, minutes: best.minutes, layover: best.layover, via: best.via, depart: best.depart, arrive: best.arrive, bags: best.bags, typicalLow: best.typicalLow, source: best.source || '', url: best.url });
         f.quotes = f.quotes.slice(0, 120); f.scan = { state: 'price', at, source }; sum.priced++;
       } else if (cheapest) {
         f.scan = { state: 'filtered', at, source, cheapest: { price: cheapest.price, date: cheapest.date, from: cheapest.from, to: cheapest.to, stops: cheapest.stops, layover: cheapest.layover, minutes: cheapest.minutes, airline: cheapest.airline, why: whyRejected(cheapest, f.direct) } }; sum.filtered++;
       } else {
-        const err = notes.find(x => x.kind === 'error');
-        f.scan = { state: err ? 'error' : 'empty', at, source, note: (err || notes[0] || {}).text || '', kept: had }; sum[err ? 'error' : 'empty']++;
+        const err = notes.length && notes.every(x => x.kind === 'error') ? notes[0] : null;
+        f.scan = { state: err ? 'error' : 'empty', at, source, note: [...new Set(notes.map(x => x.text.slice(0, 160)))].slice(0, 3).join(' | '), kept: had }; sum[err ? 'error' : 'empty']++;
       }
     });
     return sum;
