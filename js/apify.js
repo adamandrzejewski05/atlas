@@ -11,15 +11,17 @@ window.Atlas = window.Atlas || {};
   const mins = (a, b) => { const t = (Date.parse(iso(b)) - Date.parse(iso(a))) / 60000; return Number.isFinite(t) ? t : 0; };
   const maxOf = l => Math.max(0, ...l.map(x => +x || 0));
   const pairs = s => s.flatMap(x => x.origin.split(',').flatMap(o => x.destination.split(',').map(d => ({ origin: o, destination: d, date: x.date, route: x.route }))));
+  // Dzieli skan na najwyżej kilka równoległych paczek, żeby długi skan zmieścił się w limicie czasu.
+  const batches = s => { const size = Math.max(10, Math.ceil(pairs(s).length / 5)), out = []; let n = 0; s.forEach(x => { const k = pairs([x]).length; if (!out.length || n + k > size) { out.push([]); n = 0; } out[out.length - 1].push(x); n += k; }); return out; };
   const err = (r, kind, text, fb) => ({ kind, origin: codes(r.origin).length ? codes(r.origin) : fb.o, destination: codes(r.destination).length ? codes(r.destination) : fb.d, date: r.departureDate || fb.date || '', text: String(text || '') });
   const fromSearch = s => { const m = /([A-Z]{3,4})\s*[-–→]\s*([A-Z]{3,4})\D+(\d{4}-\d{2}-\d{2})/.exec(s || ''); return m ? { o: [m[1]], d: [m[2]], date: m[3] } : { o: [], d: [], date: '' }; };
 
   // input(searches, ile) → lista uruchomień; cost(searches, ile) → najwyższy koszt w USD; parse(wiersze) → {offers, problems}
   const PROVIDERS = {
     skyscanner: {
-      name: 'Skyscanner', actor: 'XlvBBXQ2CqBO2VqEb' /* lergassy/skyscanner-flights-scraper */,
+      name: 'Skyscanner', parallel: 8, actor: 'XlvBBXQ2CqBO2VqEb' /* lergassy/skyscanner-flights-scraper */,
       cost: (s, n) => pairs(s).length * (0.004 + 0.0008 * n),
-      inputs: (s, n) => [{ searches: s, body: { startUrls: pairs(s).map(p => ({ url: `https://www.skyscanner.net/transport/flights/${p.origin.toLowerCase()}/${p.destination.toLowerCase()}/${p.date.slice(2).replace(/-/g, '')}/?adultsv2=1&cabinclass=economy` })), mode: 'flights', adults: 1, cabinClass: 'economy', maxResultsPerSearch: n, sortBy: 'best', maxStops: '2', excludeSelfTransfer: true, maxAgentsPerFlight: 0, market: 'PL', currency: 'PLN', locale: 'en-GB', includeRunSummary: true } }],
+      inputs: (s, n) => batches(s).map(b => ({ searches: b, body: { startUrls: pairs(b).map(p => ({ url: `https://www.skyscanner.net/transport/flights/${p.origin.toLowerCase()}/${p.destination.toLowerCase()}/${p.date.slice(2).replace(/-/g, '')}/?adultsv2=1&cabinclass=economy` })), mode: 'flights', adults: 1, cabinClass: 'economy', maxResultsPerSearch: n, sortBy: 'best', maxStops: '2', excludeSelfTransfer: true, maxAgentsPerFlight: 0, market: 'PL', currency: 'PLN', locale: 'en-GB', includeRunSummary: true } })),
       parse(rows) {
         const out = { offers: [], problems: [] };
         rows.forEach(r => {
@@ -123,9 +125,11 @@ window.Atlas = window.Atlas || {};
     for (const id of CHAIN) {
       if (!left.length) break; const pr = PROVIDERS[id], tick = () => onTick && onTick(Math.round((Date.now() - t0) / 1000), pr.name);
       let part = left.slice(); while (part.length && pr.cost(part, n) > limit - spent + 1e-9) part.pop(); if (!part.length) continue;
-      const jobs = pr.inputs(part, n), got = []; tick();
-      for (let i = 0; i < jobs.length; i += 3) await Promise.all(jobs.slice(i, i + 3).map(async j => {
-        const max = pr.cost(j.searches, n);
+      const jobs = pr.inputs(part, n), got = [], step = pr.parallel || 3; tick();
+      // mały zapas dla Skyscannera, żeby skan nie urwał się na ostatnim locie; suma dalej mieści się w limicie
+      const spare = !pr.parallel ? 0 : Math.max(0, Math.min(0.004, (limit - spent - pr.cost(part, n)) / jobs.length));
+      for (let i = 0; i < jobs.length; i += step) await Promise.all(jobs.slice(i, i + step).map(async j => {
+        const max = pr.cost(j.searches, n) + spare;
         try { const r = await runOne(pr, j.body, max, tick); r.offers.forEach(o => { o.source = pr.name; }); got.push(r); spent += Math.max(r.cost, r.offers.length ? Math.min(max, r.cost || max) : 0); if (!out.run) out.run = r.id; }
         catch (e) { if (e.fatal) throw e; lastErr = e; spent += max * 0.3; j.searches.forEach(s => got.push({ offers: [], problems: [{ kind: 'error', origin: s.origin.split(','), destination: s.destination.split(','), date: s.date, text: e.message }], cost: 0 })); }
       }));
